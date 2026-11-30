@@ -1,9 +1,10 @@
+import { pushDeadline, PushSetupError } from './utils/pushDeadline';
 import { useCallback, useEffect, useState } from 'react';
 import { getApp } from 'firebase/app';
 import { deleteDoc, doc, getDocFromServer, setDoc, writeBatch } from 'firebase/firestore';
 import { firebase, isFirebaseConfigured } from './firebase/client';
 import { VAPID_KEY } from './firebase/push.config';
-import { BUILD_ID, isIos, isStandalone } from './pwa';
+import { BUILD_ID, isIos, isStandalone, registerServiceWorker } from './pwa';
 import { readPrefs } from './notify/prefs';
 
 /**
@@ -98,13 +99,14 @@ function platformName(): string {
 }
 
 async function fetchToken(): Promise<string> {
-  const messagingModule = await import('firebase/messaging');
-  if (!(await messagingModule.isSupported())) throw new Error('Notifiche non supportate da questo browser.');
-  const registration = await navigator.serviceWorker.ready;
-  const token = await messagingModule.getToken(messagingModule.getMessaging(getApp()), {
+  registerServiceWorker();
+  const messagingModule = await pushDeadline(import('firebase/messaging'), 15_000, 'Il servizio notifiche non si carica. Verifica la connessione e riprova.');
+  if (!(await pushDeadline(messagingModule.isSupported(), 10_000, 'Il controllo del browser non risponde. Chiudi e riapri l’app.'))) throw new Error('Notifiche non supportate da questo browser.');
+  const registration = await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
+  const token = await pushDeadline(messagingModule.getToken(messagingModule.getMessaging(getApp()), {
     vapidKey: VAPID_KEY,
     serviceWorkerRegistration: registration
-  });
+  }), 25_000, 'Il collegamento push non risponde. Verifica la connessione e riprova.');
   if (!token) throw new Error('Nessun token ricevuto da Firebase.');
   return token;
 }
@@ -112,8 +114,8 @@ async function fetchToken(): Promise<string> {
 async function saveToken(uid: string, token: string): Promise<void> {
   const { db } = firebase();
   const id = await tokenDocId(uid, token);
-  const registration = await navigator.serviceWorker.ready;
-  await setDoc(doc(db, 'pushTokens', id), {
+  const registration = await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
+  await pushDeadline(setDoc(doc(db, 'pushTokens', id), {
     uid,
     token,
     prefs: { ...readPrefs() },
@@ -123,7 +125,7 @@ async function saveToken(uid: string, token: string): Promise<void> {
     standalone: isStandalone(),
     workerBuild: new URL(registration.active?.scriptURL ?? registration.installing?.scriptURL ?? location.href).searchParams.get('build') ?? 'unknown',
     updatedAt: Date.now()
-  });
+  }), 15_000, 'Non riesco a salvare la registrazione sul server. Verifica la connessione e riprova.');
   writeStorage(flagKey(uid), '1');
   writeStorage(tokenKey(uid), token);
 }
@@ -294,9 +296,9 @@ export async function inspectPushRegistration(uid: string): Promise<PushDiagnost
 export async function repairPushRegistration(uid: string): Promise<PushDiagnosticReport> {
   if (Notification.permission !== 'granted') throw new Error('Prima autorizza le notifiche.');
   const oldToken = readStorage(tokenKey(uid));
-  const registration = await navigator.serviceWorker.ready;
+  const registration = await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
   await registration.update().catch(() => undefined);
-  const messagingModule = await import('firebase/messaging');
+  const messagingModule = await pushDeadline(import('firebase/messaging'), 15_000, 'Il servizio notifiche non si carica. Verifica la connessione e riprova.');
   await messagingModule.deleteToken(messagingModule.getMessaging(getApp())).catch(() => false);
   if (oldToken) {
     const { db } = firebase();
@@ -364,7 +366,8 @@ export async function inspectClosedAppPushTest(): Promise<ClosedPushTestState> {
 
 /** Da chiamare direttamente dal tocco dell'utente (iPhone richiede il gesto per il permesso). */
 export async function enablePush(uid: string): Promise<'on' | 'denied'> {
-  const permission = await Notification.requestPermission();
+  if (navigator.onLine === false) throw new PushSetupError('Connettiti a Internet prima di attivare le notifiche.');
+  const permission = await pushDeadline(Notification.requestPermission(), 60_000, 'La richiesta di permesso è ancora aperta. Controlla l’avviso del browser e riprova.');
   if (permission !== 'granted') return 'denied';
   const token = await fetchToken();
   await saveToken(uid, token);
@@ -383,7 +386,7 @@ export async function disablePush(uid: string): Promise<void> {
     const { db } = firebase();
     await deleteDoc(doc(db, 'pushTokens', await tokenDocId(uid, token))).catch(() => undefined);
     try {
-      const messagingModule = await import('firebase/messaging');
+      const messagingModule = await pushDeadline(import('firebase/messaging'), 15_000, 'Il servizio notifiche non si carica. Verifica la connessione e riprova.');
       await messagingModule.deleteToken(messagingModule.getMessaging(getApp()));
     } catch {
       // il token scade comunque da solo
@@ -429,7 +432,7 @@ export function usePush(uid: string | undefined) {
       setStatus(await enablePush(uid));
     } catch (err) {
       console.warn('Attivazione notifiche non riuscita:', err);
-      setError('Non sono riuscito ad attivarle. Riprova tra poco.');
+      setError(err instanceof PushSetupError ? err.message : 'Non sono riuscito ad attivarle. Riprova tra poco.');
       setStatus('off');
     }
   }, [uid]);

@@ -34,16 +34,17 @@ if (typeof window !== 'undefined') {
 
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  window.addEventListener('load', async () => {
+  // Register immediately: load may have already fired, or remain delayed by an asset.
+  {
     // Percorso relativo: funziona anche su GitHub Pages (https://utente.github.io/nome-repo/)
     // Il build nella URL e updateViaCache:none impediscono a CDN/browser di lasciare sui telefoni
     // un worker vecchio, che accetterebbe il token FCM senza saper mostrare le push più recenti.
     navigator.serviceWorker.register(`./sw.js?build=${encodeURIComponent(BUILD_ID)}`, { scope: './', updateViaCache: 'none' }).then((registration) => {
-      void registration.update();
+      void registration.update().catch(() => undefined);
     }).catch((err) => {
       console.warn('Service worker non registrato:', err);
     });
-  });
+  }
 }
 
 export function isStandalone(): boolean {

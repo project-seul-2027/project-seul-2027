@@ -1,3 +1,4 @@
+import { PushSetupError } from '../utils/pushDeadline';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, BellRing, CheckCircle2, ChevronDown, Loader2, RefreshCw, Smartphone, Wrench } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -47,8 +48,8 @@ export const NotificationDiagnostics: React.FC = () => {
       const status = await enablePush(user.id);
       setMessage(status === 'on' ? 'Notifiche attivate su questo dispositivo.' : 'Il permesso non è stato concesso.');
       setReport(await inspectPushRegistration(user.id));
-    } catch {
-      setMessage('Attivazione non riuscita. Riprova con una connessione stabile.');
+    } catch (error) {
+      setMessage(error instanceof PushSetupError ? error.message : 'Attivazione non riuscita. Riprova con una connessione stabile.');
     } finally {
       setBusy(null);
     }
