@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { BusRoutes, type BusRouteSummary } from './map/BusRoutes';
 import { categoryIconSvg } from './map/categoryIcons';
 import L from 'leaflet';
 import { MAP_LOCATIONS, MapLocation, ITINERARY_DAYS, getNaverMapSearchUrl } from '../data/tripData';
@@ -49,6 +50,8 @@ import { buildSearchIndex, STATION_ID_PREFIX } from '../map/searchIndex';
 import { progressAlong, walkRoute as fetchWalkRoute, type WalkRoute } from '../map/walkRoute';
 import { distanceMeters } from '../map/geo';
 import { lastMetroForRoute } from '../map/lastMetro';
+import { nightMetroDecision, nightTaxiEstimate } from '../map/nightReturn';
+import { nowOrSim, presentSlots, seoulDateIso as presenceDateIso } from '../shared/tripPresence';
 import { useMapConditions } from '../map/conditions';
 import { exitForRoute, type ExitAdvice } from '../map/exits';
 import { ARRIVED_METERS, defaultHomeId, loadDone, loadHomeId, saveDone, saveHomeId, stopsOfDay, tripDayAt } from '../map/tripToday';
@@ -288,6 +291,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const userMovedMapRef = useRef(false);
 
   const [mapMode, setMapModeState] = useState<MapInteractionMode>('explore');
+  const [nightView, setNightView] = useState<'overview' | 'metro' | 'bus' | null>(null);
   /** Cambia modalità; sul telefono porta il foglio all'altezza giusta (percorso: a metà) */
   const setMapMode = useCallback((m: MapInteractionMode) => {
     setMapModeState(m);
@@ -594,12 +598,15 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const hiddenMetroRef = useRef<string[] | null>(null);
 
   // Calcolo in tempo reale della tratta metro quando si è in modalità 'route'
+  const [transitMode, setTransitMode] = useState<'metro' | 'bus'>('metro');
+  const [busRouteSummary, setBusRouteSummary] = useState<BusRouteSummary | null>(null);
   const currentMetroRoute = useMemo(() => {
-    if (mapMode !== 'route' || !metroNetwork) return null;
+    if (transitMode !== 'metro' || mapMode !== 'route' || !metroNetwork) return null;
+    if (nightView && selectedOriginId === 'gps_origin' && (geoState.status !== 'active' || !geoState.coords)) return null;
     const dest = koreanDestinations.find((d) => d.id === selectedDestinationId) ?? koreanDestinations[0];
     if (!activeOriginLocation || !dest) return null;
     return computeMetroRoute(metroNetwork, activeOriginLocation, dest, routeOptions);
-  }, [mapMode, metroNetwork, activeOriginLocation, koreanDestinations, sharedLocs, selectedDestinationId, routeOptions]);
+  }, [transitMode, mapMode, nightView, selectedOriginId, geoState.status, geoState.coords, metroNetwork, activeOriginLocation, koreanDestinations, sharedLocs, selectedDestinationId, routeOptions]);
 
   /** Margini della mappa coperti da barra in alto e foglio (solo telefono) con il foglio nella posizione indicata */
   const insetsFor = (snap: SheetSnap) => {
@@ -1383,8 +1390,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   }, [mapTheme, metroNetwork]);
 
   useEffect(() => {
-    metroLayerRef.current?.setVisible(metroVisible);
-  }, [metroVisible, metroNetwork]);
+    metroLayerRef.current?.setVisible(transitMode === 'bus' && mapMode === 'route' ? [] : metroVisible);
+  }, [metroVisible, metroNetwork, transitMode, mapMode]);
 
   useEffect(() => {
     metroLayerRef.current?.setSelected(selectedLine);
@@ -1656,6 +1663,23 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const [homeId, setHomeId] = useState<string | null>(() => loadHomeId() ?? defaultHomeId());
   const homeChosenRef = useRef<boolean>(loadHomeId() !== null);
   const homeLoc = useMemo(() => accommodations.find((a) => a.id === homeId) ?? null, [accommodations, homeId]);
+  useEffect(() => {
+    if (nightView && (mapMode !== 'route' || !homeLoc || selectedDestinationId !== homeLoc.id)) setNightView(null);
+  }, [nightView, mapMode, homeLoc, selectedDestinationId]);
+  const nightReturnActive = !!nightView && !!homeLoc && selectedDestinationId === homeLoc.id;
+  const nightGpsReady = geoState.status === 'active' && !!geoState.coords &&
+    !!geoState.lastUpdated && Date.now() - geoState.lastUpdated < 120_000 &&
+    geoState.accuracyMeters != null && geoState.accuracyMeters <= 200 &&
+    L.latLng(geoState.coords).distanceTo(L.latLng(37.5568, 126.9738)) < 120_000;
+  const nightLocationState = geoState.status === 'requesting' ? 'requesting' : nightGpsReady ? 'ready' : 'unavailable';
+  const nightLocationError = geoState.status === 'active' && !nightGpsReady
+    ? 'Posizione imprecisa, non aggiornata o fuori Seul. Riprova il GPS.'
+    : geoState.errorMessage;
+  const nightNow = nowOrSim();
+  const nightMetro = nightGpsReady && nightReturnActive ? nightMetroDecision(currentMetroRoute, nightNow) : null;
+  const nightTaxi = nightGpsReady && geoState.coords && homeLoc && nightReturnActive
+    ? nightTaxiEstimate(geoState.coords, [homeLoc.lat, homeLoc.lng], nightNow) : null;
+  const nightPeople = presentSlots(presenceDateIso(nightNow)).length;
   const setHome = (loc: MapLocation) => {
     saveHomeId(loc.id);
     homeChosenRef.current = true;
@@ -1666,12 +1690,15 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
     if (!homeLoc) return;
     if (!homeChosenRef.current) showNotice(`Casa: ${homeLoc.italianName}. Per cambiarla apri un alloggio e tocca "Usa come casa".`);
     setSelectedDestinationId(homeLoc.id);
+    setTransitMode('metro');
+    setNightView('overview');
     if (geoState.status === 'active') {
       setSelectedOriginId('gps_origin');
       setMapMode('route');
     } else {
       handleActivateRealGps({ route: true, recenter: false });
     }
+    setSheetSnap('full');
   };
 
   // Con un giorno scelto nei filtri vale quello (anche per provare), altrimenti il giorno del viaggio in corso
@@ -1810,7 +1837,29 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
   const activeDestObj = koreanDestinations.find((d) => d.id === selectedDestinationId) ?? koreanDestinations[0];
 
-  const routePanelEl = (
+  const routePanelEl = (<>
+    {!isMobile && <div className="flex gap-4 px-4 shrink-0" aria-label="Mezzo di trasporto">
+      {(['metro','bus'] as const).map(mode => <button type="button" key={mode} aria-pressed={mode === transitMode}
+        className="min-h-11 text-sm aria-pressed:text-cyan-300" onClick={() => setTransitMode(mode)}>{mode === 'metro' ? 'Metro' : 'Bus'}</button>)}
+    </div>}
+    {transitMode === 'bus' ? <>
+      {!isMobile && <div className="grid gap-2 px-4">{(['Da','A'] as const).map(label => <label key={label}>{label}
+        <select className="w-full bg-slate-900 p-2" value={label === 'Da' ? selectedOriginId : selectedDestinationId}
+          onChange={e => label === 'Da' ? setSelectedOriginId(e.target.value) : setSelectedDestinationId(e.target.value)}>
+          {label === 'Da' && here && <option value="gps_origin">Posizione attuale</option>}
+          {(label === 'Da' ? [...accommodations,...originCandidates] : koreanDestinations).map(loc => <option key={loc.id} value={loc.id}>{loc.italianName}</option>)}
+        </select></label>)}</div>}
+      <BusRoutes origin={activeOriginLocation} dest={activeDestObj} map={mapInstanceRef.current} focus={handleFocusRoutePoint}
+        compact={isMobile} nightOnly={nightReturnActive && nightView === 'bus'} onSummary={setBusRouteSummary}
+        here={geoState.isSimulated ? null : here} onEnableGps={() => handleActivateRealGps({ route: false, recenter: false })}
+        fitRoute={(bounds) => {
+          const {bottom} = insetsFor(sheetSnapRef.current);
+          mapInstanceRef.current?.fitBounds(bounds, {
+            paddingTopLeft: [32, 24], paddingBottomRight: [32, bottom + 24], maxZoom: 15,
+            animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          });
+        }}/>
+    </> : (
     <MetroRoutePanel
     compact={isMobile}
     avoidArex={avoidArex}
@@ -1842,8 +1891,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
     onActivateRealGps={handleActivateRealGps}
     onStopGps={handleStopGps}
     onActivateSimulatedGps={handleActivateSimulatedGps}
-  />
-  );
+  />)}
+  </>);
 
   const metroPanelEl = (
     <MetroPanel
@@ -2622,6 +2671,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               onTopInset={handleTopInset}
               snap={sheetSnap}
               onSnap={setSheetSnap}
+              transitMode={transitMode}
               mapMode={mapMode}
               onExitRoute={() => setMapMode('explore')}
               onStartRoute={startRouteFromUi}
@@ -2699,6 +2749,10 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               onOrigin={handleOriginChange}
               onDestination={setSelectedDestinationId}
               route={currentMetroRoute}
+              busRouteSummary={busRouteSummary}
+              onTransitMode={setTransitMode}
+              routeOriginName={activeOriginLocation.italianName}
+              routeDestinationName={activeDestObj.italianName}
               onFitRoute={() => {
                 prepareMapView();
                 metroLayerRef.current?.fitActiveRoute();
@@ -2708,6 +2762,27 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               routePanel={routePanelEl}
               homeId={homeLoc?.id ?? null}
               onGoHome={goHome}
+              homeLocation={homeLoc}
+              nightView={nightReturnActive ? nightLocationState === 'ready' ? nightView : 'overview' : null}
+              nightLocationState={nightLocationState}
+              nightLocationError={nightLocationError}
+              nightMetro={nightMetro}
+              nightTaxi={nightTaxi}
+              nightPeople={nightPeople}
+              onNightDetail={(mode) => {
+                setTransitMode(mode);
+                setNightView(mode);
+                setSheetSnap('mid');
+              }}
+              onNightOverview={() => {
+                setNightView('overview');
+                setSheetSnap('full');
+              }}
+              onCloseNightReturn={() => {
+                setNightView(null);
+                setMapMode('explore');
+              }}
+              onRetryNightLocation={() => handleActivateRealGps({ route: true, recenter: false })}
               onSetHome={setHome}
               nextStop={nextStop}
               onNextStopOpen={() => nextStopLoc && openLocation(nextStopLoc)}

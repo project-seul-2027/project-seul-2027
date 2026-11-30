@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpen,
+  BusFront,
   Footprints,
   Calendar,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   MapPin,
   Moon,
   Navigation,
+  Route,
   Search,
   Sun,
   TrainFront,
@@ -26,6 +28,10 @@ import type { MetroRouteResult } from '../../data/metroRouter';
 import { CATEGORY_LABEL, CATEGORY_STYLE, mobileCategoryColor } from './categoryStyle';
 import { LineBadge } from './MetroPanel';
 import type { LiveGeoState } from './MetroRoutePanel';
+import type { BusRouteSummary } from './BusRoutes';
+import { NightReturnPanel } from './NightReturnPanel';
+import type { NightMetroDecision } from '../../map/nightReturn';
+import type { TaxiEstimate } from '../../utils/routeCost';
 import type { LatLng } from '../../data/seoulMetro';
 import { WalkSteps, WalkTop, type WalkState } from '../../map/WalkPanel';
 import type { LastMetroInfo } from '../../map/lastMetro';
@@ -113,6 +119,7 @@ export interface MobileMapOverlayProps {
   snap: SheetSnap;
   onSnap: (s: SheetSnap) => void;
 
+  transitMode: 'metro' | 'bus';
   mapMode: 'explore' | 'route' | 'walk';
   onExitRoute: () => void;
   onStartRoute: () => void;
@@ -183,6 +190,10 @@ export interface MobileMapOverlayProps {
   onOrigin: (id: string) => void;
   onDestination: (id: string) => void;
   route: MetroRouteResult | null;
+  busRouteSummary: BusRouteSummary | null;
+  onTransitMode: (mode: 'metro' | 'bus') => void;
+  routeOriginName: string;
+  routeDestinationName: string;
   onFitRoute: () => void;
 
   metroPanel: React.ReactNode;
@@ -198,6 +209,17 @@ export interface MobileMapOverlayProps {
   /** Ultima corsa del percorso mostrato (stima per linea) */
   lastMetro: LastMetroInfo | null;
   routeToHome: boolean;
+  nightView: 'overview' | 'metro' | 'bus' | null;
+  homeLocation: MapLocation | null;
+  nightLocationState: 'requesting' | 'ready' | 'unavailable';
+  nightLocationError: string | null;
+  nightMetro: NightMetroDecision | null;
+  nightTaxi: TaxiEstimate | null;
+  nightPeople: number;
+  onNightDetail: (mode: 'metro' | 'bus') => void;
+  onNightOverview: () => void;
+  onCloseNightReturn: () => void;
+  onRetryNightLocation: () => void;
   /** Aria scarsa o pioggia in arrivo */
   conditions: MapCondition[];
   /** Uscita della stazione d'arrivo più vicina alla meta */
@@ -374,41 +396,74 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
       </div>
     );
     body = <WalkSteps w={p.walk} />;
+  } else if (inRoute && p.nightView === 'overview' && p.homeLocation) {
+    header = <div className="flex items-center justify-between gap-3 px-5 pb-2">
+      <h2 className="font-[Outfit] text-[22px] font-medium text-[#eaf0f6]">Rientro a casa</h2>
+      <button type="button" onClick={p.onCloseNightReturn} aria-label="Chiudi rientro" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#a9bbcf] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"><X className="h-5 w-5" /></button>
+    </div>;
+    body = <NightReturnPanel
+      home={p.homeLocation}
+      locationState={p.nightLocationState}
+      simulated={p.geoState.isSimulated}
+      locationError={p.nightLocationError}
+      metro={p.nightMetro}
+      taxi={p.nightTaxi}
+      people={p.nightPeople}
+      onRetryLocation={p.onRetryNightLocation}
+      onMetro={() => p.onNightDetail('metro')}
+      onBus={() => p.onNightDetail('bus')}
+      onTaxi={() => setTaxiFor(p.homeLocation)}
+    />;
   } else if (inRoute) {
     const r = p.route;
+    const bus = p.busRouteSummary;
+    const routeReady = p.transitMode === 'bus' ? !!bus : !!r?.reachable;
+    const duration = p.transitMode === 'bus' ? bus?.minutes : r?.estimatedTotalMinutes;
+    const stops = p.transitMode === 'bus' ? bus?.stops : r?.totalStops;
+    const changes = p.transitMode === 'bus' ? bus?.changes : r?.totalTransfers;
+    const walking = p.transitMode === 'bus' ? bus?.walkMeters : r?.totalWalkMeters;
     header = (
-      <div className="px-5 pb-3 min-h-[84px]">
-        {!r ? (
-          <div className="text-[15px] text-[#97a5b9] pt-2">Calcolo del percorso metro…</div>
-        ) : r.reachable ? (
-          <>
-            <div className="flex items-baseline gap-2.5 flex-wrap">
-              <span className="font-[Outfit] text-[28px] font-medium leading-none text-[#eaf0f6] tabular-nums">~{r.estimatedTotalMinutes} min</span>
-              <span className="text-[14px] text-[#97a5b9]">
-                {r.totalStops} {r.totalStops === 1 ? 'fermata' : 'fermate'} ·{' '}
-                {r.totalTransfers === 0 ? 'diretto' : `${r.totalTransfers} ${r.totalTransfers === 1 ? 'cambio' : 'cambi'}`}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-              {r.segments.map((s, i) => (
-                <React.Fragment key={i}>
-                  {i > 0 && <span className="text-[#97a5b9] text-xs">→</span>}
-                  <LineBadge line={s.line} />
-                </React.Fragment>
-              ))}
-              <span className="text-[13px] text-[#97a5b9] ml-1">{r.totalWalkMeters} m a piedi</span>
-            </div>
-            {p.exitAdvice && (
+      <div className="px-4 pb-3">
+        {p.nightView && <button type="button" onClick={p.onNightOverview} className="flex min-h-11 items-center gap-2 text-[13px] font-semibold text-[#52d9e6] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"><ArrowLeft className="h-4 w-4" /> Rientro a casa</button>}
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span className="font-[Outfit] text-[27px] font-medium leading-none text-[#eaf0f6] tabular-nums">
+            {routeReady ? `${p.transitMode === 'metro' ? '~' : ''}${duration} min` : p.transitMode === 'bus' ? 'Cerco bus…' : 'Percorso metro'}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="Mezzo di trasporto">
+            {(['metro', 'bus'] as const).map(mode => {
+              const Icon = mode === 'metro' ? TrainFront : BusFront;
+              return <button key={mode} type="button" aria-pressed={mode === p.transitMode}
+                onClick={() => p.nightView ? p.onNightDetail(mode) : p.onTransitMode(mode)}
+                className={`flex min-h-11 min-w-[64px] items-center justify-center gap-1 rounded-xl px-1.5 text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#52d9e6] ${mode === p.transitMode ? 'bg-[#152231] text-[#52d9e6]' : 'text-[#97a5b9] hover:bg-[#152231] hover:text-[#eaf0f6]'}`}>
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{mode === 'metro' ? 'Metro' : 'Bus'}
+              </button>;
+            })}
+          </div>
+        </div>
+        <p className="mt-1 font-[Outfit] text-[17px] font-medium leading-snug text-[#eaf0f6]">
+          {p.routeOriginName} <span className="text-[#97a5b9]">→</span> {p.routeDestinationName}
+        </p>
+        {routeReady && <p className="mt-1 text-[13px] text-[#97a5b9] tabular-nums">
+          {stops} {stops === 1 ? 'fermata' : 'fermate'} · {changes === 0 ? 'diretto' : `${changes} ${changes === 1 ? 'cambio' : 'cambi'}`} · {walking} m a piedi
+        </p>}
+        {p.transitMode === 'metro' && r?.reachable && <>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {r.segments.map((s, i) => <React.Fragment key={i}>
+              {i > 0 && <span className="text-xs text-[#97a5b9]">→</span>}
+              <LineBadge line={s.line} />
+            </React.Fragment>)}
+          </div>
+          {p.exitAdvice && (
               <p className="text-[13px] mt-1.5 text-[#eaf0f6] tabular-nums" data-testid="exit-advice">
                 Esci dall'uscita <span className="font-semibold text-[#52d9e6]">{p.exitAdvice.ref}</span> · {formatMeters(p.exitAdvice.toDestination)} dalla meta
               </p>
-            )}
-            {p.lastMetro?.passed && hasHangul(r.destination.koreanName) && (
+          )}
+          {p.lastMetro?.passed && hasHangul(r.destination.koreanName) && (
               <button type="button" onClick={() => setTaxiFor(r.destination)} className={`${pillSecondary} mt-2`} data-testid="route-taxi">
                 Mostra al tassista
               </button>
-            )}
-            {p.lastMetro && (
+          )}
+          {p.lastMetro && (
               <p
                 className={`text-[13px] mt-1.5 tabular-nums ${p.lastMetro.passed ? 'text-[#fbbf24]' : p.lastMetro.minutesLeft <= 60 ? 'text-[#fbbf24]' : 'text-[#97a5b9]'}`}
                 data-testid="last-metro"
@@ -417,15 +472,13 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
                   ? `Metro finita (ultima corsa circa ${p.lastMetro.limit}): serve un taxi o il bus notturno`
                   : `Ultima metro${p.routeToHome ? ' verso casa' : ''} entro ${p.lastMetro.limit} circa${p.lastMetro.minutesLeft <= 180 ? `, tra ${formatMinutes(p.lastMetro.minutesLeft)}` : ''}`}
               </p>
-            )}
-          </>
-        ) : (
-          <div className="text-[15px] text-[#fbbf24] pt-2 leading-snug">
+          )}
+        </>}
+        {p.transitMode === 'metro' && r && !r.reachable && <p className="mt-2 text-[13px] text-[#fbbf24] leading-snug">
             {r.originOutOfMetroCoverage
               ? 'La tua posizione è fuori dalla metro di Seul: apri il foglio per simulare una posizione a Seul.'
               : 'Nessuna tratta metro disponibile per questa tappa.'}
-          </div>
-        )}
+        </p>}
       </div>
     );
     body = <div className="ms-skin flex flex-col flex-1 min-h-0">{p.routePanel}</div>;
@@ -468,7 +521,7 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
           )}
           {canRoute && (
             <button type="button" onClick={() => p.onRouteTo(loc)} className={pillSecondary} data-testid="place-metro">
-              <TrainFront className="w-4 h-4 text-cyan-400" /> Metro
+              <Route className="w-4 h-4 text-cyan-400" /> Mezzi
             </button>
           )}
           {p.onSavePlace && (
@@ -758,7 +811,7 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
                   );
                 })}
               </SelectField>
-              <button
+              {p.transitMode === 'metro' && <button
                 type="button"
                 onClick={p.onToggleAvoidArex}
                 aria-pressed={p.avoidArex}
@@ -773,7 +826,7 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
                 </span>
                 Senza AREX
                 <span className="font-normal text-[13px] text-[#97a5b9]">solo metro e piedi</span>
-              </button>
+              </button>}
             </div>
           </div>
         )}
@@ -985,7 +1038,7 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
           {p.offlineBg ? 'Mappa © OpenFreeMap © OpenMapTiles, dati OpenStreetMap' : 'Mappa © Google'}{p.metroReady ? ' · Linee metro © OpenStreetMap' : ''}
         </div>
         <div
-          className="flex flex-col gap-2.5 shrink-0 transition-opacity duration-150"
+          className="flex flex-col items-end gap-2.5 shrink-0 transition-opacity duration-150"
           style={{ opacity: fabsFit ? 1 : 0, visibility: fabsFit ? 'visible' : 'hidden' }}
         >
           <button
@@ -1013,15 +1066,15 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
           </button>
           )}
           {!inRoute && !inWalk && p.homeId && (
-            <button type="button" onClick={p.onGoHome} aria-label="Torna a casa" data-testid="go-home" className={fabClass}>
-              <Home className="w-5 h-5 text-cyan-400" />
+            <button type="button" onClick={p.onGoHome} aria-label="Torna a casa" title="Torna a casa" data-testid="go-home" className={`${fabClass} focus-visible:outline-2 focus-visible:outline-[#52d9e6]`}>
+              <Home className="h-5 w-5 text-[#52d9e6]" aria-hidden="true" />
             </button>
           )}
           {!inRoute && !inWalk && (
             <button
               type="button"
               onClick={p.onStartRoute}
-              aria-label="Calcola un percorso in metro"
+              aria-label="Calcola un percorso in metro o bus"
               className="w-14 h-14 rounded-2xl bg-[#52d9e6] text-[#04242a] flex items-center justify-center active:opacity-80 pointer-events-auto"
             >
               <Navigation className="w-6 h-6" />

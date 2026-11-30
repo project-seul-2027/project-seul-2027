@@ -45,7 +45,7 @@ const DayPage: React.FC<{ day: ItineraryDay; total: number; liveDoc?: DayLiveDoc
   const locs = day.locationIds.map((id) => MAP_LOCATIONS.find((l) => l.id === id)).filter((l): l is NonNullable<typeof l> => !!l);
 
   return (
-    <div data-testid="itinerary-day-page">
+    <div className="motion-itinerary-page" data-testid="itinerary-day-page">
       <div className="flex items-center justify-between" style={{ margin: '-8px -8px 4px -12px' }}>
         <button type="button" className="ms-ib" onClick={onBack} aria-label="Torna all'itinerario" data-testid="itinerary-back">
           <ChevronLeft />
@@ -53,7 +53,7 @@ const DayPage: React.FC<{ day: ItineraryDay; total: number; liveDoc?: DayLiveDoc
         <p className="ms-mute ms-sm" style={{ paddingRight: 12 }}>{dateLine}</p>
       </div>
 
-      <h1 className="ms-fr" style={{ fontSize: 34, lineHeight: 1.1, fontWeight: 500, letterSpacing: '-0.02em' }}>{day.title}</h1>
+      <h1 className="ms-fr motion-day-headline" style={{ fontSize: 34, lineHeight: 1.1, fontWeight: 500, letterSpacing: '-0.02em' }}>{day.title}</h1>
       <p className="ms-mute" style={{ margin: '10px 0 14px' }}>{subtitle}</p>
 
       <DayNoteBar dayId={day.id} liveDoc={liveDoc} />
@@ -68,7 +68,7 @@ const DayPage: React.FC<{ day: ItineraryDay; total: number; liveDoc?: DayLiveDoc
       )}
 
       {day.schedule && day.schedule.length > 0 ? (
-        <section className="ms-sec" style={{ paddingBottom: 0 }}>
+        <section className="ms-sec motion-schedule" style={{ paddingBottom: 0 }}>
           {day.schedule.map((item, i) => {
             const t = timed?.items[i];
             const { lead, rest } = firstSentence(item.activity);
@@ -201,6 +201,7 @@ export const ItineraryView: React.FC<ItineraryViewProps> = ({ onViewOnMap, focus
               type="button"
               role="tab"
               aria-selected={on}
+              className="motion-period-tab"
               onClick={() => setActivePhase(ph.id)}
               style={on ? { boxShadow: `inset 0 -2px 0 ${ph.color}` } : undefined}
             >
@@ -221,7 +222,7 @@ export const ItineraryView: React.FC<ItineraryViewProps> = ({ onViewOnMap, focus
         />
       </label>
 
-      <div style={{ marginTop: 8 }}>
+      <div key={activePhase} className="motion-itinerary-filtered" style={{ marginTop: 8 }}>
         {filteredDays.map((day) => {
           const tone = PHASE_COLOR[day.phase] ?? 'var(--ms-accent)';
           const isToday = todayId === day.id;

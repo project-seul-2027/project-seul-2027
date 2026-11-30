@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import React, { useEffect, useId, useMemo, useRef } from 'react';
 
 /**
@@ -15,6 +16,8 @@ export interface WeatherSceneProps {
   /** Riquadro stretto (telefono): sole/luna più al centro, dove c'era l'icona */
   compact?: boolean;
   className?: string;
+  /** Morph each atmospheric layer without restarting the scene. */
+  seamless?: boolean;
 }
 
 type Precip = 'none' | 'drizzle' | 'rain' | 'snow' | 'hail';
@@ -135,7 +138,9 @@ const CLOUD_COLORS: Record<CloudTone, { day: [string, string]; night: [string, s
 const WX_CSS = `
 .wx-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;container-type:size}
 .wx-cloud{position:absolute;left:0;width:var(--w);will-change:transform;transform:translate3d(calc(-1 * var(--w) - 12px),0,0);animation:wx-drift var(--dur) linear var(--delay) infinite}
-.wx-cloud svg{display:block;width:100%;height:auto}
+.weather-sky{transition:background-color 1.4s ease-in-out}
+.wx-scene[data-seamless] stop{transition:stop-color 1.2s ease-in-out}
+.wx-cloud svg{transition:opacity 1.2s ease-in-out;display:block;width:100%;height:auto}
 @keyframes wx-drift{from{transform:translate3d(calc(-1 * var(--w) - 12px),0,0)}to{transform:translate3d(100cqw,0,0)}}
 .wx-celestial{position:absolute}
 .wx-sun-glow{position:absolute;inset:-55%;border-radius:50%;background:radial-gradient(circle,rgba(255,236,120,.6) 0%,rgba(251,191,36,.22) 40%,transparent 68%);animation:wx-pulse 7s ease-in-out infinite}
@@ -153,6 +158,7 @@ const WX_CSS = `
 @keyframes wx-lightning{0%,58%,100%{opacity:0}60%{opacity:.34}61.5%{opacity:.04}63%{opacity:.26}67%{opacity:0}}
 @keyframes wx-bolt{0%,58%,100%{opacity:0}60%{opacity:.95}61.5%{opacity:0}63%{opacity:.8}66%{opacity:0}}
 @media (prefers-reduced-motion:reduce){
+  .weather-sky,.wx-scene[data-seamless] stop,.wx-cloud svg{transition-duration:.12s}
   .wx-cloud{animation:none!important;transform:translate3d(var(--rest),0,0)}
   .wx-sun-glow,.wx-sun-rays,.wx-moon-glow,.wx-star,.wx-fog{animation:none!important}
   .wx-flash,.wx-bolt{animation:none!important;opacity:0}
@@ -413,17 +419,19 @@ const PrecipCanvas: React.FC<{ spec: SceneSpec; windKmH: number }> = ({ spec, wi
   return <canvas ref={ref} className="absolute inset-0 w-full h-full" aria-hidden="true" />;
 };
 
-export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipitationMm = 0, windKmH = 0, compact = false, className = '' }) => {
+export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipitationMm = 0, windKmH = 0, compact = false, className = '', seamless = false }) => {
+  const reducedMotion = useReducedMotion();
+  const duration = seamless ? (reducedMotion ? 0.12 : 1.2) : 0;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const spec = useMemo(() => describeScene(code, isDay, precipitationMm), [code, isDay, precipitationMm]);
 
   const clouds = useMemo(() => {
-    const rnd = mulberry32(code * 31 + (isDay ? 1 : 2));
-    const speed = 1 / (1 + windKmH / 22);
-    const n = spec.clouds;
+    const rnd = mulberry32(173);
+    const speed = 1 / (1 + (seamless ? 8 : windKmH) / 22);
+    const n = seamless ? 5 : spec.clouds;
     return Array.from({ length: n }, (_, k) => {
       const widthPct = 46 + rnd() * 30;
-      const dur = (95 + rnd() * 80) * speed * (spec.precip === 'none' ? 1 : 0.8);
+      const dur = (95 + rnd() * 80) * speed * (seamless || spec.precip === 'none' ? 1 : 0.8);
       const denser = spec.cloudTone === 'light' ? 0.34 : spec.cloudTone === 'grey' ? 0.4 : 0.5;
       return {
         top: 1 + (k / Math.max(n, 1)) * 44 + rnd() * 10,
@@ -434,12 +442,12 @@ export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipi
         opacity: denser + rnd() * 0.16
       };
     });
-  }, [code, isDay, windKmH, spec.clouds, spec.cloudTone, spec.precip]);
+  }, [code, isDay, windKmH, spec.clouds, spec.cloudTone, spec.precip, seamless]);
 
   const stars = useMemo(() => {
-    if (!spec.stars) return [];
+    if (!seamless && !spec.stars) return [];
     const rnd = mulberry32(99);
-    const count = spec.clouds >= 3 ? 12 : 30;
+    const count = seamless ? 30 : spec.clouds >= 3 ? 12 : 30;
     return Array.from({ length: count }, () => ({
       left: rnd() * 97,
       top: rnd() * 68,
@@ -447,28 +455,31 @@ export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipi
       d: 2.6 + rnd() * 3.2,
       l: -rnd() * 5
     }));
-  }, [spec.stars, spec.clouds]);
+  }, [seamless, spec.stars, spec.clouds]);
 
   const colors = CLOUD_COLORS[spec.cloudTone][isDay ? 'day' : 'night'];
 
   return (
-    <div className={`wx-scene ${className}`} aria-hidden="true" data-weather-scene={`${code}-${isDay ? 'day' : 'night'}`}>
+    <div className={`wx-scene ${className}`} aria-hidden="true" data-seamless={seamless || undefined} data-weather-scene={`${code}-${isDay ? 'day' : 'night'}`}>
       <style>{WX_CSS}</style>
 
+      <div className="absolute inset-0" style={{ opacity: spec.stars ? 1 : 0, transition: `opacity ${duration}s ease-in-out` }}>
       {stars.map((s, k) => (
         <span key={k} className="wx-star" style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, ['--d' as string]: `${s.d}s`, ['--l' as string]: `${s.l}s` }} />
       ))}
 
-      {spec.celestial === 'sun' && (
-        <div className="wx-celestial" style={{ right: compact ? '4%' : '6%', top: compact ? '17%' : '5%', width: compact ? 'clamp(74px, 26%, 108px)' : 'clamp(84px, 22%, 190px)', aspectRatio: '1 / 1', opacity: spec.celestialDim }}>
+      </div>
+
+      {(seamless || spec.celestial === 'sun') && (
+        <div className="wx-celestial" style={{ right: compact ? '4%' : '6%', top: compact ? '17%' : '5%', width: compact ? 'clamp(74px, 26%, 108px)' : 'clamp(84px, 22%, 190px)', aspectRatio: '1 / 1', opacity: spec.celestial === 'sun' ? spec.celestialDim : 0, transition: `opacity ${duration}s ease-in-out` }}>
           <div className="wx-sun-rays" />
           <div className="wx-sun-glow" />
           <div className="wx-sun-core" />
         </div>
       )}
 
-      {spec.celestial === 'moon' && (
-        <div className="wx-celestial" style={{ right: compact ? '6%' : '7%', top: compact ? '17%' : '5%', width: compact ? 'clamp(62px, 22%, 92px)' : 'clamp(70px, 17%, 150px)', aspectRatio: '1 / 1', opacity: spec.celestialDim }}>
+      {(seamless || spec.celestial === 'moon') && (
+        <div className="wx-celestial" style={{ right: compact ? '6%' : '7%', top: compact ? '17%' : '5%', width: compact ? 'clamp(62px, 22%, 92px)' : 'clamp(70px, 17%, 150px)', aspectRatio: '1 / 1', opacity: spec.celestial === 'moon' ? spec.celestialDim : 0, transition: `opacity ${duration}s ease-in-out` }}>
           <div className="wx-moon-glow" />
           <svg viewBox="0 0 100 100" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
             <defs>
@@ -486,9 +497,9 @@ export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipi
         </div>
       )}
 
-      {spec.fog &&
+      {(seamless || spec.fog) &&
         [22, 46, 68].map((top, k) => (
-          <div key={top} className="wx-fog" style={{ top: `${top}%`, height: '26%', ['--d' as string]: `${24 + k * 7}s` }} />
+          <div key={top} className="wx-fog" style={{ opacity: spec.fog ? 1 : 0, transition: `opacity ${duration}s ease-in-out`, top: `${top}%`, height: '26%', ['--d' as string]: `${24 + k * 7}s` }} />
         ))}
 
       {clouds.map((c, k) => (
@@ -496,6 +507,9 @@ export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipi
           key={k}
           className="wx-cloud"
           style={{
+            opacity: k < spec.clouds ? 1 : 0,
+            transition: `opacity ${duration}s ease-in-out`,
+            transitionDelay: seamless && !reducedMotion && k < spec.clouds ? `${k * 0.09}s` : '0s',
             top: `${c.top}%`,
             ['--w' as string]: `min(${c.widthPct}cqw, ${compact ? 300 : 380}px)`,
             ['--dur' as string]: `${c.dur}s`,
@@ -507,16 +521,23 @@ export const WeatherScene: React.FC<WeatherSceneProps> = ({ code, isDay, precipi
         </div>
       ))}
 
-      {spec.precip !== 'none' && <PrecipCanvas spec={spec} windKmH={windKmH} />}
+      <AnimatePresence initial={false}>
+        {spec.precip !== 'none' && (
+          <motion.div key={spec.precip} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: duration * 0.75, delay: seamless && !reducedMotion ? 0.35 : 0 }}>
+            <PrecipCanvas spec={spec} windKmH={windKmH} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {spec.lightning && (
-        <>
+      {(seamless || spec.lightning) && (
+        <div className="absolute inset-0" style={{ opacity: spec.lightning ? 1 : 0, transition: `opacity ${duration}s ease-in-out`, transitionDelay: spec.lightning && seamless && !reducedMotion ? '0.7s' : '0s' }}>
           <div className="wx-flash" style={{ ['--x' as string]: '66%', ['--d' as string]: '9s', ['--l' as string]: '-3s' }} />
           <svg className="wx-bolt" viewBox="0 0 60 100" preserveAspectRatio="none" style={{ left: '60%', ['--d' as string]: '9s', ['--l' as string]: '-3s' }}>
             <polyline points="32,0 22,34 37,36 17,72 28,74 12,100" fill="none" stroke="#f5f3ff" strokeWidth="2.2" strokeLinejoin="round" />
           </svg>
           <div className="wx-flash" style={{ ['--x' as string]: '24%', ['--d' as string]: '13s', ['--l' as string]: '-8s', animationDuration: '13s' }} />
-        </>
+        </div>
       )}
     </div>
   );

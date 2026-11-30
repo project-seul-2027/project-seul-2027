@@ -1,4 +1,5 @@
 /** Qualità dell'aria da Open-Meteo (gratis, senza chiave). */
+import { fetchOpenMeteo } from './openMeteoCache';
 export interface AirQuality {
   usAqi: number;
   pm25: number;
@@ -7,6 +8,7 @@ export interface AirQuality {
   /** 0 buona ... 4 molto cattiva */
   level: 0 | 1 | 2 | 3 | 4;
   adviceIt: string;
+  isStale?: boolean;
 }
 
 export function classifyUsAqi(aqi: number): Pick<AirQuality, 'labelIt' | 'level' | 'adviceIt'> {
@@ -19,10 +21,10 @@ export function classifyUsAqi(aqi: number): Pick<AirQuality, 'labelIt' | 'level'
 
 export async function fetchAirQuality(lat: number, lng: number): Promise<AirQuality> {
   const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=pm10,pm2_5,us_aqi&timezone=auto`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Qualità dell'aria non disponibile (${res.status})`);
-  const data = await res.json();
-  const c = data?.current;
-  if (!c || typeof c.us_aqi !== 'number') throw new Error('Risposta senza dati');
-  return { usAqi: Math.round(c.us_aqi), pm25: Math.round(c.pm2_5), pm10: Math.round(c.pm10), ...classifyUsAqi(c.us_aqi) };
+  const { value, stale } = await fetchOpenMeteo(`air:${lat}:${lng}`, url, (data): AirQuality => {
+    const c = data?.current;
+    if (!c || typeof c.us_aqi !== 'number') throw new Error('Risposta senza dati');
+    return { usAqi: Math.round(c.us_aqi), pm25: Math.round(c.pm2_5), pm10: Math.round(c.pm10), ...classifyUsAqi(c.us_aqi) };
+  });
+  return { ...value, isStale: stale };
 }

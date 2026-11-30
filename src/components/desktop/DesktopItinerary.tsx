@@ -83,6 +83,7 @@ export function DesktopItinerary({ onViewOnMap, focusDay, onFocusHandled }: Prop
                 type="button"
                 role="tab"
                 aria-selected={on}
+                className="motion-period-tab"
                 onClick={() => setPhase(p.id)}
                 style={{ height: 32, padding: '0 14px', borderRadius: 99, fontSize: 13, fontWeight: 600, border: `1px solid ${on ? '#F7F9FC' : '#1E2B40'}`, background: on ? '#F7F9FC' : 'transparent', color: on ? '#080D18' : '#CBD5E1', cursor: 'pointer' }}
               >
@@ -111,7 +112,7 @@ export function DesktopItinerary({ onViewOnMap, focusDay, onFocusHandled }: Prop
       ) : (
         <div className="mt-8 grid items-start gap-12" style={{ gridTemplateColumns: '340px minmax(0,1fr)' }}>
           {/* Elenco giorni */}
-          <ol className="min-w-0" style={{ borderBottom: RULE }} aria-label="Giorni del viaggio">
+          <ol key={phase} className="motion-itinerary-filtered min-w-0" style={{ borderBottom: RULE }} aria-label="Giorni del viaggio">
             {days.map((d) => {
               const on = day?.id === d.id;
               return (
@@ -140,9 +141,9 @@ export function DesktopItinerary({ onViewOnMap, focusDay, onFocusHandled }: Prop
 
           {/* Giornata */}
           {day && (
-            <article key={day.id} className="min-w-0 animate-in fade-in duration-200" aria-live="polite">
+            <article key={day.id} className="motion-itinerary-page min-w-0" aria-live="polite">
               <div className="flex items-baseline gap-5">
-                <span style={{ ...DISP, fontSize: 84, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums' }}>{dayNumber(day)}</span>
+                <span className="motion-day-stamp" style={{ ...DISP, fontSize: 84, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums' }}>{dayNumber(day)}</span>
                 <div className="min-w-0">
                   <h2 style={{ ...DISP, fontSize: 30, lineHeight: 1.1, margin: 0 }}>{day.title}</h2>
                   <p style={{ ...MONO, margin: '6px 0 0' }}>{day.dayOfWeek} {day.dateStr.replace(' 2027', '')} · {day.phase}</p>
@@ -178,7 +179,7 @@ export function DesktopItinerary({ onViewOnMap, focusDay, onFocusHandled }: Prop
               {day.schedule && day.schedule.length > 0 && (
                 <section style={{ marginTop: 40, borderTop: RULE, paddingTop: 24 }}>
                   <p style={{ ...MONO, margin: 0, color }}>Tabella di marcia oraria</p>
-                  <div className="mt-4" style={{ borderBottom: RULE }}>
+                  <div className="motion-schedule mt-4" style={{ borderBottom: RULE }}>
                     {day.schedule.map((item, i) => {
                       const stopKey = `s_${i}`;
                       const status = byDay[day.id]?.stopStates[stopKey];

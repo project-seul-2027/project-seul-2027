@@ -688,7 +688,7 @@ export const WalletView: React.FC = () => {
       {items && items.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1" role="tablist" aria-label="Filtra le schede">
           {FILTERS.filter((f) => f.id === 'all' || counts[f.id]).map((f) => (
-            <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)} className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border ${filter === f.id ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-200' : 'border-slate-700 text-slate-400'}`}>
+            <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)} className={`motion-choice shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border ${filter === f.id ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-200' : 'border-slate-700 text-slate-400'}`}>
               {f.label} <span className="opacity-60">{counts[f.id] ?? 0}</span>
             </button>
           ))}

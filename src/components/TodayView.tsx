@@ -1,3 +1,4 @@
+import { watchWeatherRefresh } from '../data/weatherRefresh';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Navigation, MapPin, Languages, Home, Clock, CalendarPlus, Bell, Wallet, WalletCards, Plane, Eye, X, Check,
@@ -122,17 +123,21 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
   const [air, setAir] = useState<AirQuality | null>(null);
   useEffect(() => {
     let alive = true;
+    const stop = watchWeatherRefresh(() => {
     fetchAirQuality(WEATHER_LOCATIONS[0].lat, WEATHER_LOCATIONS[0].lng)
       .then((a) => alive && setAir(a))
-      .catch(() => {});
-    return () => { alive = false; };
+      .catch(() => { if (alive) setAir(null); });
+    });
+    return () => { alive = false; stop(); };
   }, []);
   useEffect(() => {
     let alive = true;
+    const stop = watchWeatherRefresh(() => {
     fetchLiveWeather(WEATHER_LOCATIONS[0])
-      .then((w) => alive && setWeather(w))
-      .catch(() => alive && setWeatherFailed(true));
-    return () => { alive = false; };
+      .then((w) => { if (alive) { setWeather(w); setWeatherFailed(false); } })
+      .catch(() => { if (alive) { setWeather(null); setWeatherFailed(true); } });
+    });
+    return () => { alive = false; stop(); };
   }, []);
 
   // --- Tappe del giorno ---
@@ -505,22 +510,23 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
           </div>
         </div>
       ) : (
-        <p className="mt-3 text-xs text-slate-500">{weatherFailed ? 'Meteo non disponibile senza connessione.' : 'Carico il meteo…'}</p>
+        <p className="mt-3 text-xs text-slate-500">{weatherFailed ? 'Meteo temporaneamente non disponibile.' : 'Carico il meteo…'}</p>
       )}
       {air && (
         <div className="mt-3 flex items-center gap-2 text-xs border-t border-slate-800 pt-3" data-testid="air-quality">
           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${['bg-emerald-400', 'bg-yellow-400', 'bg-orange-400', 'bg-red-500', 'bg-purple-500'][air.level]}`} />
-          <span className="text-slate-200 font-semibold">Aria: {air.labelIt}</span>
+          <span className="text-slate-200 font-semibold">Aria: {air.labelIt}{air.isStale ? ' · dati salvati' : ''}</span>
           <span className="ml-auto text-slate-500 tabular-nums">PM2,5 {air.pm25} · PM10 {air.pm10} µg/m³</span>
         </div>
       )}
-      {air && air.adviceIt && (
+      {air && !air.isStale && air.adviceIt && (
         <p className="mt-2 text-xs text-orange-200 leading-snug flex gap-2" data-testid="air-advice"><AlertTriangle className="w-4 h-4 shrink-0 text-orange-300" />{air.adviceIt}</p>
       )}
-      {weather && weather.daily[0].precipitationProbability >= 60 && (
+      {weather && !weather.isStale && weather.daily[0].precipitationProbability >= 60 && (
         <p className="mt-2 text-xs text-sky-200 leading-snug flex gap-2" data-testid="rain-advice"><Droplets className="w-4 h-4 shrink-0 text-sky-300" />Pioggia probabile oggi ({weather.daily[0].precipitationProbability}%): porta l’ombrello e punta su musei, COEX e mercati coperti invece di Namsan o Bukhansan.</p>
       )}
-      {weather && <p className="mt-3 text-xs text-slate-400 leading-snug border-t border-slate-800 pt-3">{weather.current.condition.activityTipIt}</p>}
+      {weather && !weather.isStale && <p className="mt-3 text-xs text-slate-400 leading-snug border-t border-slate-800 pt-3">{weather.current.condition.activityTipIt}</p>}
+      {weather?.isStale && <p className="mt-2 text-xs text-slate-400">Ultimo meteo salvato · verifica prima di uscire</p>}
     </section>
   );
 
@@ -860,20 +866,21 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-[14px] text-app-muted">{weatherFailed ? 'Meteo non disponibile senza connessione.' : 'Carico il meteo…'}</p>
+        <p className="mt-4 text-[14px] text-app-muted">{weatherFailed ? 'Meteo temporaneamente non disponibile.' : 'Carico il meteo…'}</p>
       )}
       {air && (
         <div className="mt-4 flex items-center gap-2.5 text-[13px]" style={{ borderTop: RULE, paddingTop: 14 }} data-testid="air-quality">
           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${['bg-emerald-400', 'bg-yellow-400', 'bg-orange-400', 'bg-red-500', 'bg-purple-500'][air.level]}`} />
-          <span className="font-semibold">Aria: {air.labelIt}</span>
+          <span className="font-semibold">Aria: {air.labelIt}{air.isStale ? ' · dati salvati' : ''}</span>
           <span className="ml-auto text-app-muted tabular-nums">PM2,5 {air.pm25} · PM10 {air.pm10}</span>
         </div>
       )}
-      {air && air.adviceIt && <p className="mt-2 text-[13px] text-orange-200 leading-snug flex gap-2" data-testid="air-advice"><AlertTriangle className="w-4 h-4 shrink-0 text-orange-300" />{air.adviceIt}</p>}
-      {weather && weather.daily[0].precipitationProbability >= 60 && (
+      {air && !air.isStale && air.adviceIt && <p className="mt-2 text-[13px] text-orange-200 leading-snug flex gap-2" data-testid="air-advice"><AlertTriangle className="w-4 h-4 shrink-0 text-orange-300" />{air.adviceIt}</p>}
+      {weather && !weather.isStale && weather.daily[0].precipitationProbability >= 60 && (
         <p className="mt-2 text-[13px] text-sky-200 leading-snug flex gap-2" data-testid="rain-advice"><Droplets className="w-4 h-4 shrink-0 text-sky-300" />Pioggia probabile oggi ({weather.daily[0].precipitationProbability}%): porta l’ombrello e punta su musei, COEX e mercati coperti invece di Namsan o Bukhansan.</p>
       )}
-      {weather && <p className="mt-3 text-[14px] text-slate-300 leading-snug" style={{ borderTop: RULE, paddingTop: 14 }}>{weather.current.condition.activityTipIt}</p>}
+      {weather && !weather.isStale && <p className="mt-3 text-[14px] text-slate-300 leading-snug" style={{ borderTop: RULE, paddingTop: 14 }}>{weather.current.condition.activityTipIt}</p>}
+      {weather?.isStale && <p className="mt-2 text-[13px] text-app-muted">Ultimo meteo salvato · verifica prima di uscire</p>}
     </section>
   );
 

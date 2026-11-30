@@ -611,6 +611,58 @@ body {
    380-650 ms per un ingresso. Con "riduci movimento" restano solo dissolvenze brevi: niente spostamenti, zoom o sfocature. */
 :root { --ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
 
+/* Un segnale per ciascun cambio: posizione nella navigazione, profondità nei menu, risposta nelle azioni. */
+@keyframes motion-menu-top { from { opacity: 0; transform: translateY(-7px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes motion-menu-bottom { from { opacity: 0; transform: translateY(7px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes motion-quick-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes motion-title-in { from { opacity: 0; transform: translateX(7px); } to { opacity: 1; transform: none; } }
+@keyframes motion-choice-in { from { opacity: .65; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@keyframes motion-day-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes motion-day-stamp-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes motion-stop-in { from { opacity: 0; transform: translateX(-7px); } to { opacity: 1; transform: none; } }
+@keyframes motion-check-in { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
+@keyframes motion-filter-row-in { from { opacity: .3; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.motion-popover-top { animation: motion-menu-top 210ms var(--ease-out) both; transform-origin: top right; }
+.motion-popover-bottom { animation: motion-menu-bottom 210ms var(--ease-out) both; transform-origin: bottom left; }
+.motion-backdrop-in { animation: motion-fade 180ms ease-out both; }
+.motion-more-in { animation: motion-fade 170ms ease-out both; }
+.motion-quick-item { animation: motion-quick-in 240ms var(--ease-out) both; }
+.motion-mobile-title { animation: motion-title-in 190ms var(--ease-out) both; }
+.motion-choice:is([aria-pressed="true"], [aria-selected="true"]) { animation: motion-choice-in 190ms var(--ease-out) both; }
+.motion-period-tab { transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.motion-itinerary-filtered > * { animation: motion-filter-row-in 220ms var(--ease-out) both; }
+.motion-itinerary-filtered > :nth-child(2) { animation-delay: 24ms; }
+.motion-itinerary-filtered > :nth-child(3) { animation-delay: 48ms; }
+.motion-itinerary-filtered > :nth-child(4) { animation-delay: 72ms; }
+.motion-itinerary-filtered > :nth-child(5) { animation-delay: 96ms; }
+.motion-itinerary-filtered > :nth-child(n+6) { animation-delay: 120ms; }
+.motion-itinerary-page { animation: motion-day-in 250ms var(--ease-out) both; }
+.motion-day-stamp { display: inline-block; transform-origin: left center; animation: motion-day-stamp-in 360ms var(--ease-out) both; }
+.motion-day-headline { animation: motion-day-in 300ms var(--ease-out) both; }
+.motion-schedule > * { animation: motion-stop-in 260ms var(--ease-out) both; }
+.motion-schedule > :nth-child(2) { animation-delay: 28ms; }
+.motion-schedule > :nth-child(3) { animation-delay: 56ms; }
+.motion-schedule > :nth-child(4) { animation-delay: 84ms; }
+.motion-schedule > :nth-child(5) { animation-delay: 112ms; }
+.motion-schedule > :nth-child(6) { animation-delay: 140ms; }
+.motion-schedule > :nth-child(n+7) { animation-delay: 168ms; }
+.motion-place-card { transition: opacity 220ms ease, background-color 220ms ease, border-color 220ms ease; }
+.motion-visited[aria-pressed="true"] svg { stroke-dasharray: 32; animation: motion-check-in 340ms var(--ease-out) both; }
+@media (min-width: 1024px) {
+  .desk-nav-marker { position: absolute; left: 0; top: 0; z-index: 1; width: 2px; height: 20px; border-radius: 2px; background: #52d9e6; pointer-events: none; }
+  .desk-nav-marker-ready { transition: transform 300ms var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-popover-top, .motion-popover-bottom, .motion-quick-item, .motion-mobile-title, .motion-choice:is([aria-pressed="true"], [aria-selected="true"]) { animation: motion-fade 100ms ease-out both; animation-delay: 0ms !important; }
+  .motion-itinerary-page, .motion-day-stamp, .motion-day-headline, .motion-schedule > * { animation: motion-fade 100ms ease-out both; animation-delay: 0ms !important; }
+  .motion-itinerary-filtered > * { animation: motion-fade 100ms ease-out both; animation-delay: 0ms !important; }
+  .motion-period-tab { transition-duration: 100ms; }
+  .motion-visited[aria-pressed="true"] svg { animation: none; stroke-dasharray: none; }
+  .motion-place-card { transition: none; }
+  .motion-backdrop-in, .motion-more-in { animation-duration: 100ms; }
+  .desk-nav-marker-ready { transition: none; }
+}
+
 @keyframes motion-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes motion-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 /* Una foto che si mette a fuoco mentre arriva: dalla sfocatura, con un piccolo scatto verso l'alto */

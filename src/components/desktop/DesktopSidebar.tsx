@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle, ChevronDown, Download, LogOut, Smartphone, UserCog, Users } from 'lucide-react';
 import { BrandIcon } from '../BrandIcon';
 import { NotificationBell } from '../NotificationCenter';
@@ -83,6 +83,23 @@ export function DesktopSidebar({
 }: DesktopSidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [activeMarker, setActiveMarker] = useState<{ top: number; ready: boolean } | null>(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () => {
+      const active = nav.querySelector<HTMLElement>('button[aria-current="page"]');
+      if (!active) { setActiveMarker(null); return; }
+      const top = active.offsetTop + active.offsetHeight / 2 - 10;
+      setActiveMarker(previous => previous?.top === top ? previous : { top, ready: previous !== null });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -111,7 +128,8 @@ export function DesktopSidebar({
         <span className="font-display text-[15px] font-extrabold tracking-tight text-[#F7F9FC]">Seul 2027</span>
       </button>
 
-      <nav aria-label="Sezioni" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-0.5">
+      <nav ref={navRef} aria-label="Sezioni" className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-0.5">
+        {activeMarker && <span aria-hidden="true" className={`desk-nav-marker ${activeMarker.ready ? 'desk-nav-marker-ready' : ''}`} style={{ transform: `translateY(${activeMarker.top}px)` }} />}
         {GROUPS.map((g, gi) => (
           <div key={gi} className="flex flex-col gap-0.5">
             {g.title && (
@@ -127,7 +145,7 @@ export function DesktopSidebar({
                   aria-current={on ? 'page' : undefined}
                   data-testid={`side-${it.id}`}
                   className="flex h-8 shrink-0 items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13px] font-medium transition-[background-color,color,box-shadow] duration-200 hover:bg-[#101A2D]"
-                  style={on ? { background: '#16233A', color: '#F7F9FC', boxShadow: 'inset 2px 0 0 #00C5E8' } : { color: '#CBD5E1' }}
+                  style={on ? { background: '#16233A', color: '#F7F9FC' } : { color: '#CBD5E1' }}
                 >
                   <i className="block h-2 w-2 flex-none rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none" style={{ background: it.dot, transform: on ? 'scale(1.45)' : undefined }} />
                   {it.label}
@@ -162,7 +180,7 @@ export function DesktopSidebar({
         <NotificationBell />
 
         {menuOpen && (
-          <div role="menu" className="absolute bottom-full left-0 z-50 mb-2 w-64 space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-2xl">
+          <div role="menu" className="motion-popover-bottom absolute bottom-full left-0 z-50 mb-2 w-64 space-y-1 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs shadow-2xl">
             <div className="mb-1 border-b border-slate-800 pb-2">
               <div className="font-bold text-white">{user.firstName} {user.lastName}</div>
               <div className="truncate font-mono text-[11px] text-slate-400">{user.email}</div>

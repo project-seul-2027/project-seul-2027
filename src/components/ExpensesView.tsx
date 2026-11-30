@@ -1192,7 +1192,7 @@ export const ExpensesView: React.FC = () => {
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 px-1 ${
+              className={`motion-choice h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 px-1 ${
                 tab === id ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
               }`}
               data-testid={`expenses-tab-${id}`}

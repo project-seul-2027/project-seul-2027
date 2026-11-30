@@ -2,6 +2,7 @@
  * Modulo per il recupero e l'elaborazione delle previsioni meteo reali (Open-Meteo API)
  * e dell'archivio climatico storico per Seul e le tappe del viaggio (2-19 Marzo).
  */
+import { fetchOpenMeteo } from './openMeteoCache';
 
 export interface WeatherLocation {
   id: string;
@@ -259,6 +260,9 @@ export interface HourlyForecastItem {
 export interface LiveWeatherData {
   location: WeatherLocation;
   fetchedAt: string;
+  isStale?: boolean;
+  /** The backup supplies forecast samples every three hours. */
+  hourlyStepHours?: number;
   current: CurrentWeather;
   daily: DailyForecastDay[];
   hourly: HourlyForecastItem[];
@@ -343,87 +347,96 @@ const IT_MONTH_NAMES = [
 /**
  * Recupera le previsioni meteo live a 7 giorni da Open-Meteo per una determinata località.
  */
-export async function fetchLiveWeather(location: WeatherLocation): Promise<LiveWeatherData> {
+export async function fetchLiveWeather(location: WeatherLocation, refresh = false): Promise<LiveWeatherData> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day,precipitation_probability,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max&timezone=auto`;
+  let primary: LiveWeatherData | null = null;
+  let primaryError: unknown;
+  try {
+    const { value, stale } = await fetchOpenMeteo(`forecast:${location.id}`, url, (data): LiveWeatherData => {
+      if (!data?.current || !data?.daily || !data?.hourly) throw new Error('Risposta meteo incompleta.');
 
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Errore API Open-Meteo (${res.status}): ${res.statusText}`);
+      const currentCondition = getWmoCondition(data.current.weather_code, data.current.is_day);
+
+      const current: CurrentWeather = {
+        time: data.current.time,
+        temperatureC: Math.round(data.current.temperature_2m),
+        apparentTemperatureC: Math.round(data.current.apparent_temperature),
+        relativeHumidity: Math.round(data.current.relative_humidity_2m),
+        windSpeedKmH: Math.round(data.current.wind_speed_10m),
+        precipitationMm: data.current.precipitation ?? 0,
+        weatherCode: data.current.weather_code,
+        isDay: data.current.is_day,
+        condition: currentCondition
+      };
+
+      const daily: DailyForecastDay[] = [];
+      const times: string[] = data.daily.time || [];
+
+      for (let i = 0; i < Math.min(times.length, 7); i++) {
+        const dateStr = times[i];
+        // a mezzogiorno: senza orario la data è letta come mezzanotte UTC e, a ovest di Greenwich, scivola al giorno prima
+        const d = new Date(`${dateStr}T12:00:00`);
+        const code = data.daily.weather_code[i] ?? 0;
+        const cond = getWmoCondition(code, 1);
+
+        daily.push({
+          date: dateStr,
+          dayNameIt: i === 0 ? 'Oggi' : i === 1 ? 'Domani' : IT_DAY_NAMES[d.getDay()],
+          dayNumber: d.getDate(),
+          monthNameIt: IT_MONTH_NAMES[d.getMonth()],
+          weatherCode: code,
+          tempMaxC: Math.round(data.daily.temperature_2m_max[i]),
+          tempMinC: Math.round(data.daily.temperature_2m_min[i]),
+          apparentTempMaxC: Math.round(data.daily.apparent_temperature_max[i] ?? data.daily.temperature_2m_max[i]),
+          apparentTempMinC: Math.round(data.daily.apparent_temperature_min[i] ?? data.daily.temperature_2m_min[i]),
+          precipitationProbability: Math.round(data.daily.precipitation_probability_max?.[i] ?? 0),
+          precipitationMm: Number((data.daily.precipitation_sum?.[i] ?? 0).toFixed(1)),
+          windSpeedMaxKmH: Math.round(data.daily.wind_speed_10m_max?.[i] ?? 0),
+          uvIndexMax: Math.round(data.daily.uv_index_max?.[i] ?? 3),
+          condition: cond
+        });
+      }
+
+      // Prende le prossime 24 ore dal dataset orario
+      const hourly: HourlyForecastItem[] = [];
+      const hourlyTimes: string[] = data.hourly?.time || [];
+      const currentIsoHour = data.current.time.slice(0, 13);
+      let startIndex = hourlyTimes.findIndex((t) => t.startsWith(currentIsoHour));
+      if (startIndex === -1) startIndex = 0;
+
+      for (let i = startIndex; i < Math.min(startIndex + 24, hourlyTimes.length); i++) {
+        const hTime = hourlyTimes[i];
+        const hourNum = new Date(hTime).getHours();
+        hourly.push({
+          time: hTime,
+          hourStr: `${hourNum}:00`,
+          temperatureC: Math.round(data.hourly.temperature_2m[i]),
+          weatherCode: data.hourly.weather_code[i],
+          isDay: data.hourly.is_day[i],
+          precipitationProbability: Math.round(data.hourly.precipitation_probability?.[i] ?? 0),
+          windSpeedKmH: Math.round(data.hourly.wind_speed_10m?.[i] ?? 0)
+        });
+      }
+
+      return {
+        location,
+        fetchedAt: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }),
+        current,
+        daily,
+        hourly,
+        source: 'Open-Meteo WMO High-Resolution Models'
+      };
+    }, refresh);
+    primary = { ...value, isStale: stale };
+    if (!stale) return primary;
+  } catch (error) { primaryError = error; }
+  try {
+    const { fetchBackupWeather } = await import('./weatherBackup');
+    return await fetchBackupWeather(location);
+  } catch {
+    if (primary) return primary;
+    throw new Error('Meteo non disponibile: i due servizi non rispondono.', { cause: primaryError });
   }
-
-  const data = await res.json();
-
-  const currentCondition = getWmoCondition(data.current.weather_code, data.current.is_day);
-
-  const current: CurrentWeather = {
-    time: data.current.time,
-    temperatureC: Math.round(data.current.temperature_2m),
-    apparentTemperatureC: Math.round(data.current.apparent_temperature),
-    relativeHumidity: Math.round(data.current.relative_humidity_2m),
-    windSpeedKmH: Math.round(data.current.wind_speed_10m),
-    precipitationMm: data.current.precipitation ?? 0,
-    weatherCode: data.current.weather_code,
-    isDay: data.current.is_day,
-    condition: currentCondition
-  };
-
-  const daily: DailyForecastDay[] = [];
-  const times: string[] = data.daily.time || [];
-
-  for (let i = 0; i < Math.min(times.length, 7); i++) {
-    const dateStr = times[i];
-    // a mezzogiorno: senza orario la data è letta come mezzanotte UTC e, a ovest di Greenwich, scivola al giorno prima
-    const d = new Date(`${dateStr}T12:00:00`);
-    const code = data.daily.weather_code[i] ?? 0;
-    const cond = getWmoCondition(code, 1);
-
-    daily.push({
-      date: dateStr,
-      dayNameIt: i === 0 ? 'Oggi' : i === 1 ? 'Domani' : IT_DAY_NAMES[d.getDay()],
-      dayNumber: d.getDate(),
-      monthNameIt: IT_MONTH_NAMES[d.getMonth()],
-      weatherCode: code,
-      tempMaxC: Math.round(data.daily.temperature_2m_max[i]),
-      tempMinC: Math.round(data.daily.temperature_2m_min[i]),
-      apparentTempMaxC: Math.round(data.daily.apparent_temperature_max[i] ?? data.daily.temperature_2m_max[i]),
-      apparentTempMinC: Math.round(data.daily.apparent_temperature_min[i] ?? data.daily.temperature_2m_min[i]),
-      precipitationProbability: Math.round(data.daily.precipitation_probability_max?.[i] ?? 0),
-      precipitationMm: Number((data.daily.precipitation_sum?.[i] ?? 0).toFixed(1)),
-      windSpeedMaxKmH: Math.round(data.daily.wind_speed_10m_max?.[i] ?? 0),
-      uvIndexMax: Math.round(data.daily.uv_index_max?.[i] ?? 3),
-      condition: cond
-    });
-  }
-
-  // Prende le prossime 24 ore dal dataset orario
-  const hourly: HourlyForecastItem[] = [];
-  const hourlyTimes: string[] = data.hourly?.time || [];
-  const currentIsoHour = data.current.time.slice(0, 13);
-  let startIndex = hourlyTimes.findIndex((t) => t.startsWith(currentIsoHour));
-  if (startIndex === -1) startIndex = 0;
-
-  for (let i = startIndex; i < Math.min(startIndex + 24, hourlyTimes.length); i++) {
-    const hTime = hourlyTimes[i];
-    const hourNum = new Date(hTime).getHours();
-    hourly.push({
-      time: hTime,
-      hourStr: `${hourNum}:00`,
-      temperatureC: Math.round(data.hourly.temperature_2m[i]),
-      weatherCode: data.hourly.weather_code[i],
-      isDay: data.hourly.is_day[i],
-      precipitationProbability: Math.round(data.hourly.precipitation_probability?.[i] ?? 0),
-      windSpeedKmH: Math.round(data.hourly.wind_speed_10m?.[i] ?? 0)
-    });
-  }
-
-  return {
-    location,
-    fetchedAt: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }),
-    current,
-    daily,
-    hourly,
-    source: 'Open-Meteo WMO High-Resolution Models'
-  };
 }
 
 /**

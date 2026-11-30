@@ -342,7 +342,7 @@ function TripPortal() {
             </span>
             {/* Telefono: titolo della sezione aperta */}
             <span className="lg:hidden block" data-testid="mobile-title">
-              <span className="ms-title">{sectionById(activeTab)?.title ?? 'Seul 2027'}</span>
+              <span key={activeTab} className="ms-title motion-mobile-title">{sectionById(activeTab)?.title ?? 'Seul 2027'}</span>
             </span>
           </div>
         </button>
@@ -541,7 +541,7 @@ function TripPortal() {
             {isUserMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-72 bg-[#0a1119] border border-[#1b2a3b] rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)] p-3 space-y-0.5 z-50 text-sm lg:w-64 lg:bg-slate-900 lg:border-slate-700 lg:shadow-2xl lg:space-y-1 lg:text-xs"
+                className="motion-popover-top absolute right-0 mt-2 w-72 bg-[#0a1119] border border-[#1b2a3b] rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)] p-3 space-y-0.5 z-50 text-sm lg:w-64 lg:bg-slate-900 lg:border-slate-700 lg:shadow-2xl lg:space-y-1 lg:text-xs"
               >
                 <div className="border-b border-slate-800 pb-2 mb-1">
                   <div className="font-bold text-white">

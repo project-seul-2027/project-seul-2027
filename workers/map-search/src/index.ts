@@ -1,8 +1,12 @@
+import { kakaoBusRoutes } from './kakaoBusRoutes';
+import { googleBusTimetable } from './googleBusTimetable';
+import { wttrBackup } from './weatherFallback';
 interface Env {
   FIREBASE_PROJECT_ID: string;
   APP_ORIGINS: string;
   SITE_URL: string;
   ALLOWED_EMAILS: string;
+  GOOGLE_ROUTES_API_KEY?: string;
   KAKAO_REST_API_KEY?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   GEMINI_API_KEY?: string;
@@ -548,6 +552,50 @@ export default {
       if (window && now - window.start < 60_000 && window.count >= 12) return json({ error: 'Rate limit' }, 429, origin);
       windows.set(claims.sub, !window || now - window.start >= 60_000 ? { start: now, count: 1 } : { ...window, count: window.count + 1 });
       const body = await request.json() as Record<string, unknown>;
+      if (new URL(request.url).pathname === '/weather-fallback') {
+        if (typeof body.locationId !== 'string' || !['seoul', 'incheon', 'suwon', 'beijing'].includes(body.locationId)) {
+          return json({ error: 'Unknown weather location' }, 400, origin);
+        }
+        try {
+          const data = await wttrBackup(body.locationId, request.url);
+          return json({ data, source: 'wttr.in' }, 200, origin);
+        } catch {
+          return json({ error: 'Weather backup unavailable' }, 502, origin);
+        }
+      }
+      if (new URL(request.url).pathname === '/bus-timetable') {
+        if (!env.GOOGLE_ROUTES_API_KEY) return json({ error: 'Orari Google non configurati' }, 503, origin);
+        const { a, b, c, d, pref, time, arrive } = body;
+        const coordinate = (value: unknown, min: number, max: number) =>
+          typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+        if (!coordinate(a, 33, 39) || !coordinate(c, 33, 39) ||
+            !coordinate(b, 124, 132) || !coordinate(d, 124, 132) ||
+            !['', 'LESS_WALKING', 'FEWER_TRANSFERS'].includes(pref as string) ||
+            typeof time !== 'number' || !Number.isFinite(time) ||
+            time < Date.now() - 7 * 86400000 || time > Date.now() + 100 * 86400000 ||
+            typeof arrive !== 'boolean') return json({ error: 'Richiesta non valida' }, 400, origin);
+        try {
+          const options = await googleBusTimetable(env.GOOGLE_ROUTES_API_KEY, { lat: a as number, lng: b as number },
+            { lat: c as number, lng: d as number }, time, arrive, pref as '' | 'LESS_WALKING' | 'FEWER_TRANSFERS');
+          return json({ options, source: 'Google Routes', realtime: false }, 200, origin);
+        } catch (error) {
+          console.warn('Bus timetable provider unavailable', { message: error instanceof Error ? error.message : 'Unknown error' });
+          return json({ error: 'Orari bus non disponibili' }, 502, origin);
+        }
+      }
+      if (new URL(request.url).pathname === '/bus-routes') {
+        const { a, b, c, d, pref } = body;
+        const valid = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+        if (!valid(a, 33, 39) || !valid(c, 33, 39) || !valid(b, 124, 132) || !valid(d, 124, 132) ||
+            !['', 'LESS_WALKING', 'FEWER_TRANSFERS'].includes(String(pref))) return json({ error: 'Invalid route' }, 400, origin);
+        if (body.provider === 'kakao') {
+          if (!env.KAKAO_REST_API_KEY) return json({ error: 'Kakao unavailable' }, 503, origin);
+          const query = new URLSearchParams({start_x:String(b), start_y:String(a), end_x:String(d), end_y:String(c)});
+          const result = await kakaoBusRoutes(env.KAKAO_REST_API_KEY, query);
+          return json(result.body, result.status, origin);
+        }
+        return json({error:'Unknown provider'},400,origin);
+      }
       if (new URL(request.url).pathname.endsWith('/tts')) {
         const text = typeof body.text === 'string' ? body.text.trim().slice(0, 200) : '';
         const tl = body.lang === 'zh' ? 'zh-CN' : 'ko';

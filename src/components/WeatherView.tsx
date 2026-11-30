@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { watchWeatherRefresh } from '../data/weatherRefresh';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Sun,
   Moon,
@@ -42,6 +43,17 @@ import {
 } from '../data/weatherData';
 import { useMediaQuery } from '../pwa';
 import { WeatherScene } from './WeatherScene';
+
+/** One persistent sky: its individual weather layers transition independently. */
+function WeatherBackdrop({ data }: { data: LiveWeatherData | null }) {
+  return (
+    <div aria-hidden="true" className="absolute inset-0 -z-20 pointer-events-none weather-sky"
+      style={{ backgroundColor: data ? SKY_COLOR[data.current.condition.theme] : '#0a1119' }}>
+      {data && <WeatherScene code={data.current.weatherCode} isDay={data.current.isDay === 1}
+        precipitationMm={data.current.precipitationMm} windKmH={data.current.windSpeedKmH} compact seamless />}
+    </div>
+  );
+}
 
 interface WeatherViewProps {
   onNavigateToItinerary?: () => void;
@@ -189,6 +201,10 @@ function renderWeatherIcon(iconName: string, className = 'w-5 h-5') {
 export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary }) => {
   const [selectedLocation, setSelectedLocation] = useState<WeatherLocation>(WEATHER_LOCATIONS[0]);
   const [weatherData, setWeatherData] = useState<LiveWeatherData | null>(null);
+  const weatherRequestId = useRef(0);
+  const loadedLocationId = useRef<string | null>(null);
+  const displayedLocation = weatherData?.location ?? selectedLocation;
+
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
@@ -206,11 +222,12 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
   // Calcolo delle ore da visualizzare (tutte le 24 ore o filtrate a intervalli di 3 ore)
   const displayedHourly = useMemo(() => {
     if (!weatherData?.hourly) return [];
+    if (weatherData.hourlyStepHours === 3) return weatherData.hourly;
     if (hourlyInterval === '3h') {
       return weatherData.hourly.filter((_, idx) => idx % 3 === 0);
     }
     return weatherData.hourly;
-  }, [weatherData?.hourly, hourlyInterval]);
+  }, [weatherData?.hourly, weatherData?.hourlyStepHours, hourlyInterval]);
 
   // Range termico per l'indicatore visuale della temperatura nelle 24h
   const hourlyTempRange = useMemo(() => {
@@ -223,22 +240,34 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
   }, [displayedHourly]);
 
   // Caricamento dati da Open-Meteo
-  const loadWeather = async (loc: WeatherLocation) => {
+  const loadWeather = async (loc: WeatherLocation, refresh = false) => {
+    const requestId = ++weatherRequestId.current;
     setIsLoading(true);
     setError(null);
+    // Preserve the previous conditions until the next complete forecast arrives.
     try {
-      const data = await fetchLiveWeather(loc);
-      setWeatherData(data);
+      const data = await fetchLiveWeather(loc, refresh);
+      if (requestId === weatherRequestId.current) {
+        setWeatherData(data);
+        if (loadedLocationId.current !== data.location.id) setSelectedHourIdx(0);
+        loadedLocationId.current = data.location.id;
+        setSelectedDayIndex((index) => Math.min(index, Math.max(0, data.daily.length - 1)));
+      }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : 'Impossibile contattare il servizio meteo.';
-      setError(errMsg);
+      if (requestId === weatherRequestId.current) {
+        // Both services and their bounded stale caches have failed: don't keep an old live-looking forecast.
+        setWeatherData(null);
+        setError(errMsg);
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === weatherRequestId.current) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadWeather(selectedLocation);
+    const stop = watchWeatherRefresh(() => { void loadWeather(selectedLocation); });
+    return () => { stop(); weatherRequestId.current += 1; };
   }, [selectedLocation]);
 
   const currentTheme: WeatherTheme = weatherData?.current.condition.theme ?? 'partlyCloudy';
@@ -396,12 +425,12 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span>Servizio Meteo fornito da</span>
       <a
-        href="https://open-meteo.com/"
+        href={weatherData?.source === 'wttr.in' ? 'https://wttr.in/' : 'https://open-meteo.com/'}
         target="_blank"
         rel="noopener noreferrer"
         className="text-slate-400 hover:text-cyan-400 underline font-mono"
       >
-        Open-Meteo API (Open Database License)
+        {weatherData?.source === 'wttr.in' ? 'wttr.in · previsioni di riserva' : 'Open-Meteo API (Open Database License)'}
       </a>
       <span>·</span>
       <span>Dati climatici storici KMA (Korea Meteorological Administration)</span>
@@ -443,7 +472,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
 
     const tabs = [
       { id: 'hours' as const, label: 'Ore', icon: Clock },
-      { id: 'days' as const, label: '7 giorni', icon: Calendar },
+      { id: 'days' as const, label: `${weatherData?.daily.length || 7} giorni`, icon: Calendar },
       { id: 'climate' as const, label: 'Clima marzo', icon: Thermometer }
     ];
 
@@ -452,35 +481,26 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
         {/* Meteo adesso: sfondo piatto, animazione sfumata verso il basso, dati in una riga */}
         <section
           className="ms-wx-hero relative isolate overflow-hidden -mx-5 -mt-5 px-5 pb-6"
-          style={{ backgroundColor: SKY_COLOR[currentTheme], paddingTop: 'calc(84px + env(safe-area-inset-top))', minHeight: 'calc(500px + env(safe-area-inset-top))' }}
+          style={{ backgroundColor: '#0a1119', paddingTop: 'calc(84px + env(safe-area-inset-top))', minHeight: error && !current ? 'calc(300px + env(safe-area-inset-top))' : 'calc(500px + env(safe-area-inset-top))' }}
           data-testid="weather-hero"
         >
-          {current && (
-            <WeatherScene
-              code={current.weatherCode}
-              isDay={current.isDay === 1}
-              precipitationMm={current.precipitationMm}
-              windKmH={current.windSpeedKmH}
-              compact
-              className="-z-20"
-            />
-          )}
+          <WeatherBackdrop data={weatherData} />
           {/* Sfumatura: dal primo pixel la scena è visibile, poi si fonde nel blu della pagina come in Oggi */}
           <div
             aria-hidden
             className="absolute inset-0 -z-10"
             style={{ background: 'linear-gradient(to bottom, rgba(10,17,25,0) 0%, rgba(10,17,25,0.06) 30%, rgba(10,17,25,0.5) 58%, rgba(10,17,25,0.9) 82%, #0a1119 100%)' }}
           />
-          <div className="relative z-10 flex flex-col justify-between" style={{ minHeight: 'calc(410px + env(safe-area-inset-top))' }}>
+          <div className="relative z-10 flex flex-col justify-between" style={{ minHeight: error && !current ? 'calc(210px + env(safe-area-inset-top))' : 'calc(410px + env(safe-area-inset-top))' }}>
             <div style={{ textShadow: '0 1px 10px rgba(4,10,16,0.55)' }}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono text-cyan-400 uppercase tracking-widest">
               <Compass className="w-3 h-3 shrink-0" />
-              <span>Meteo live</span>
+              <span>{weatherData?.isStale ? 'Meteo salvato' : weatherData?.source === 'wttr.in' ? 'Meteo di riserva' : weatherData ? 'Meteo live' : 'Meteo'}</span>
             </div>
             <div className="text-[13px] text-slate-400 truncate">
-              {weatherData ? `Aggiornato alle ${weatherData.fetchedAt}` : 'Caricamento…'}
+              {weatherData ? `${weatherData.isStale ? 'Dati salvati' : 'Aggiornato'} alle ${weatherData.fetchedAt}` : error ? 'Previsioni non disponibili' : 'Caricamento…'}
             </div>
           </div>
 
@@ -502,7 +522,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
             </div>
             <button
               type="button"
-              onClick={() => loadWeather(selectedLocation)}
+              onClick={() => loadWeather(selectedLocation, true)}
               disabled={isLoading}
               aria-label="Aggiorna meteo"
               className="w-11 h-11 flex items-center justify-center text-[#eaf0f6] active:opacity-70 disabled:opacity-50"
@@ -524,7 +544,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
         </div>
             </div>
             <div>
-            <p className="text-[15px] font-medium text-[#eaf0f6] truncate">{selectedLocation.name.split(' (')[0]}</p>
+            <p className="text-[15px] font-medium text-[#eaf0f6] truncate">{displayedLocation.name.split(' (')[0]}</p>
             <p className="text-[14px] text-[#97a5b9]">{current?.condition.labelIt ?? '…'}</p>
 
             <div className="mt-3 font-[Outfit] text-[76px] font-light leading-[0.95] tracking-[-0.03em] tabular-nums text-white">
@@ -545,7 +565,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
               {[
                 { v: `${current?.windSpeedKmH ?? '--'}`, u: ' km/h', l: 'Vento' },
                 { v: `${current?.relativeHumidity ?? '--'}`, u: '%', l: 'Umidità' },
-                { v: `${today?.precipitationProbability ?? 0}`, u: '%', l: 'Pioggia' }
+                { v: `${today?.precipitationProbability ?? '--'}`, u: '%', l: 'Pioggia' }
               ].map((m, i) => (
                 <div key={m.l} className={i > 0 ? 'pl-4 border-l border-[rgba(234,240,246,.11)]' : ''}>
                   <dd className="font-[Outfit] text-[22px] font-medium leading-none text-[#eaf0f6]">
@@ -563,9 +583,9 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
         {isNoteOpen && (
           <div className="p-3 rounded-2xl border border-slate-800 bg-slate-900/70 text-[11px] text-slate-300 leading-relaxed">
             <strong className="text-white">Nota sulle date:</strong> il viaggio a Seul è dal{' '}
-            <strong className="text-cyan-300">2 al 19 marzo 2027</strong>. Le previsioni sono affidabili fino a 7 giorni:
-            qui vedi quelle reali dei prossimi 7 giorni, mentre nella scheda <strong>Clima marzo</strong> trovi il profilo
-            storico e cosa mettere in valigia. Dati: Open-Meteo e KMA.
+            <strong className="text-cyan-300">2 al 19 marzo 2027</strong>. Qui trovi le previsioni disponibili per i prossimi {weatherData?.daily.length || 7} giorni;
+            nella scheda <strong>Clima marzo</strong> trovi lo storico e cosa mettere in valigia.
+            {' '}Fonte attuale: {weatherData?.source ?? 'in attesa'}.
           </div>
         )}
 
@@ -604,13 +624,13 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
               <span className="truncate">{error}</span>
             </div>
-            <button
+            {!error.startsWith('Limite temporaneo') && <button
               type="button"
-              onClick={() => loadWeather(selectedLocation)}
+              onClick={() => loadWeather(selectedLocation, true)}
               className="px-3 py-1 rounded-lg bg-red-900/60 text-white font-medium shrink-0"
             >
               Riprova
-            </button>
+            </button>}
           </div>
         )}
 
@@ -641,10 +661,10 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                 <Clock className="w-3.5 h-3.5 text-cyan-400" />
                 Prossime 24 ore
                 <span className="text-[10px] font-mono font-normal text-slate-500">
-                  {selectedLocation.id === 'beijing' ? 'UTC+8' : 'UTC+9'}
+                  {displayedLocation.id === 'beijing' ? 'UTC+8' : 'UTC+9'}
                 </span>
               </span>
-              <div className="flex items-center gap-4 text-[14px]">
+              {weatherData?.hourlyStepHours === 3 ? <span className="text-xs text-[#97a5b9]">Ogni 3 ore</span> : <div className="flex items-center gap-4 text-[14px]">
                 {(['1h', '3h'] as const).map((iv) => (
                   <button
                     key={iv}
@@ -661,10 +681,11 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                     {iv === '1h' ? 'Ogni ora' : 'Ogni 3 ore'}
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
 
             <div
+              key={`${displayedLocation.id}:${hourlyInterval}`}
               className="-mx-4 px-4 flex gap-2 overflow-x-auto snap-x scroll-pl-4 pb-1 [&::-webkit-scrollbar]:hidden"
               style={{ scrollbarWidth: 'none' }}
               role="list"
@@ -764,7 +785,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-white">Consiglio per oggi</div>
                 <p className={`text-[11px] text-slate-300 leading-relaxed ${isTipOpen ? '' : 'line-clamp-2'}`}>
-                  {current?.condition.activityTipIt ?? 'Caricamento dei consigli meteo…'}
+                  {weatherData?.isStale ? 'Ultimo meteo salvato · verifica prima di uscire' : current?.condition.activityTipIt ?? (error ? 'Consigli non disponibili al momento.' : 'Caricamento dei consigli meteo…')}
                 </p>
               </div>
               {isTipOpen ? (
@@ -776,9 +797,9 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
           </div>
         )}
 
-        {/* 7 GIORNI: righe compatte, il giorno scelto si apre */}
+        {/* Giorni disponibili: righe compatte, il giorno scelto si apre */}
         {mobileTab === 'days' && (
-          <div className="space-y-1.5" role="tabpanel" aria-label="Previsioni a sette giorni">
+          <div className="space-y-1.5" role="tabpanel" aria-label="Previsioni giornaliere">
             {weatherData?.daily.map((day, idx) => {
               const isSel = selectedDayIndex === idx;
               const left = ((day.tempMinC - weekMin) / weekSpan) * 100;
@@ -878,7 +899,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
             Previsioni Meteo Seul & Clima Atteso
           </h2>
           <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
-            Dati meteorologici in tempo reale da Open-Meteo API (modelli ad alta risoluzione WMO) per i prossimi 7 giorni e analisi climatica storica KMA per il periodo del viaggio.
+            {weatherData?.source === 'wttr.in' ? 'Previsioni di riserva da wttr.in. La scansione oraria è ogni 3 ore e i giorni disponibili possono essere meno di 7.' : 'Dati meteorologici in tempo reale da Open-Meteo API (modelli ad alta risoluzione WMO) per i prossimi 7 giorni e analisi climatica storica KMA per il periodo del viaggio.'}
           </p>
         </div>
 
@@ -907,10 +928,10 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
 
           <button
             type="button"
-            onClick={() => loadWeather(selectedLocation)}
+            onClick={() => loadWeather(selectedLocation, true)}
             disabled={isLoading}
             className="p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-cyan-500/50 text-slate-300 hover:text-white transition-all disabled:opacity-50"
-            title="Aggiorna dati meteo da Open-Meteo"
+            title="Aggiorna dati meteo"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-cyan-400' : ''}`} />
           </button>
@@ -965,7 +986,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
           <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
           <p className="text-slate-300 leading-relaxed">
             <strong className="text-white">Nota sulle date:</strong> Il nostro viaggio a Seul è programmato dal{' '}
-            <strong className="text-cyan-300">2 al 19 marzo 2027</strong>. Poiché le previsioni ad alta precisione sono affidabili fino a 7 giorni, qui visualizzi le <strong>previsioni reali aggiornate per i prossimi 7 giorni</strong>, affiancate dal <strong>profilo climatico storico e packing list per marzo</strong>.
+            <strong className="text-cyan-300">2 al 19 marzo 2027</strong>. Qui visualizzi le previsioni disponibili per i prossimi {weatherData?.daily.length || 7} giorni, affiancate dal profilo climatico storico per marzo.
           </p>
         </div>
 
@@ -1003,13 +1024,13 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
             <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
             <span>{error}</span>
           </div>
-          <button
+          {!error.startsWith('Limite temporaneo') && <button
             type="button"
-            onClick={() => loadWeather(selectedLocation)}
+            onClick={() => loadWeather(selectedLocation, true)}
             className="px-3 py-1 rounded-lg bg-red-900/60 hover:bg-red-800 text-white font-medium"
           >
             Riprova
-          </button>
+          </button>}
         </div>
       )}
 
@@ -1017,17 +1038,8 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
       {activeTab === 'forecast' && (
         <div className="space-y-6">
           {/* Card Meteo Principale con UI che cambia colore e atmosfera rispetto a condizione e temperatura */}
-          <div data-keep-style="" className="relative border-y border-slate-800/80 py-7 px-6 xl:px-10 overflow-hidden isolate" style={{ backgroundColor: weatherData ? SKY_COLOR[currentTheme] : undefined }}>
-            {weatherData && (
-              <WeatherScene
-                code={weatherData.current.weatherCode}
-                isDay={weatherData.current.isDay === 1}
-                precipitationMm={weatherData.current.precipitationMm}
-                windKmH={weatherData.current.windSpeedKmH}
-                compact
-                className="-z-20"
-              />
-            )}
+          <div data-keep-style="" className="relative border-y border-slate-800/80 py-7 px-6 xl:px-10 overflow-hidden isolate" style={{ backgroundColor: '#0a1119' }}>
+            <WeatherBackdrop data={weatherData} />
             {weatherData && (
               <div aria-hidden className="absolute inset-0 -z-10" style={{ background: 'linear-gradient(to bottom, rgba(8,13,24,0) 0%, rgba(8,13,24,0.25) 55%, rgba(8,13,24,0.85) 100%)' }} />
             )}
@@ -1038,15 +1050,15 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                 <div className="flex items-center gap-2.5">
                     <div>
                     <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                      <span>{selectedLocation.name}</span>
-                      {selectedLocation.koreanName && (
-                        <span className="text-xs font-normal text-slate-400">({selectedLocation.koreanName})</span>
+                      <span>{displayedLocation.name}</span>
+                      {displayedLocation.koreanName && (
+                        <span className="text-xs font-normal text-slate-400">({displayedLocation.koreanName})</span>
                       )}
                     </h3>
                     <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                      <span>{selectedLocation.country}</span>
+                      <span>{displayedLocation.country}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Aggiornato alle {weatherData?.fetchedAt ?? '--:--'}</span>
+                      <span>{weatherData?.isStale ? 'Dati salvati' : 'Aggiornato'} alle {weatherData?.fetchedAt ?? '--:--'}</span>
                     </div>
                   </div>
                 </div>
@@ -1084,7 +1096,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                     <span>Consiglio per i viaggiatori oggi:</span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {weatherData?.current.condition.activityTipIt ??
+                    {weatherData?.isStale ? 'Ultimo meteo salvato · verifica prima di uscire' : weatherData?.current.condition.activityTipIt ??
                       'Caricamento dei consigli meteo personalizzati per la giornata…'}
                   </p>
                 </div>
@@ -1140,12 +1152,12 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-cyan-400" />
-                <span>Previsioni giornaliere per i prossimi 7 giorni</span>
+                <span>Previsioni giornaliere per i prossimi {weatherData?.daily.length || 7} giorni</span>
               </h3>
               <span className="text-xs text-slate-500">Clicca su un giorno per vedere i dettagli</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-0 border-y border-slate-800/80">
+            <div className={`grid grid-cols-2 sm:grid-cols-4 ${weatherData?.source === 'wttr.in' ? 'lg:grid-cols-3' : 'lg:grid-cols-7'} gap-0 border-y border-slate-800/80`}>
               {weatherData?.daily.map((day, idx) => {
                 const isSelected = selectedDayIndex === idx;
                 return (
@@ -1249,22 +1261,22 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
                     <span className="text-xs sm:text-sm font-bold text-white">
-                      Previsioni orarie nelle prossime 24 ore
+                      Previsioni per le prossime 24 ore
                     </span>
                     <span className="text-[11px] text-slate-500 font-mono hidden md:inline">
-                      {selectedLocation.id === 'beijing'
+                      {displayedLocation.id === 'beijing'
                         ? '· Fuso Pechino (UTC+8)'
                         : '· Fuso Seul (UTC+9)'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Elenco orario continuo da adesso in cima fino a 24 ore in avanti
+                    {weatherData?.hourlyStepHours === 3 ? 'Fasce di tre ore da adesso' : 'Elenco orario da adesso fino a 24 ore in avanti'}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
                   {/* Selettore intervallo: Ogni 1h (tutte le 24 ore) oppure Ogni 3h (condensato) */}
-                  <div className="flex items-center gap-4 text-xs">
+                  {weatherData?.hourlyStepHours === 3 ? <span className="text-xs text-slate-400">Ogni 3 ore</span> : <div className="flex items-center gap-4 text-xs">
                     <button
                       type="button"
                       onClick={() => setHourlyInterval('1h')}
@@ -1287,7 +1299,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
                     >
                       Ogni 3h (8 fasce)
                     </button>
-                  </div>
+                  </div>}
 
                   {/* Toggle Espandi/Comprimi */}
                   <button
@@ -1446,7 +1458,7 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
               {/* Barra inferiore con pulsante rapido per espandere o ridurre la vista */}
               <div className="pt-2 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80">
                 <span className="text-[11px]">
-                  Visualizzando {displayedHourly.length} rilevamenti orari continui
+                  Visualizzando {displayedHourly.length} {weatherData?.hourlyStepHours === 3 ? 'fasce di 3 ore' : 'rilevamenti orari continui'}
                 </span>
 
                 <button

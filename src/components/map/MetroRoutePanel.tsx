@@ -651,7 +651,7 @@ export const MetroRoutePanel: React.FC<MetroRoutePanelProps> = ({
             /* STATO: PERCORSO METRO TROVATO */
             <>
               {/* Barra Metriche Principali (tabular-nums) */}
-              <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+              {!compact && <div className="grid grid-cols-4 gap-1.5 bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
                 <div>
                   <div className="text-[10px] text-slate-400">Durata stimata</div>
                   <div className="text-sm font-bold text-white font-mono tabular-nums mt-0.5">
@@ -676,9 +676,9 @@ export const MetroRoutePanel: React.FC<MetroRoutePanelProps> = ({
                     {currentRoute.totalWalkMeters}m
                   </div>
                 </div>
-              </div>
+              </div>}
 
-              <RouteAlternatives network={network} origin={activeOriginLocation} destination={selectedDestination} excludeLineIds={routeOptions.excludeLineIds} />
+              <RouteAlternatives network={network} origin={activeOriginLocation} destination={selectedDestination} excludeLineIds={routeOptions.excludeLineIds} compact={compact} />
 
               <RouteCostCard route={currentRoute} />
 

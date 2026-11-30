@@ -374,7 +374,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
       </div>
     );
   }
-  const chip = (active: boolean) => `shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border ${active ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-slate-300 border-slate-700'}`;
+  const chip = (active: boolean) => `motion-choice shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border ${active ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-slate-300 border-slate-700'}`;
   return (
     <div className="space-y-4" data-testid="places-view">
       <header className="flex items-start gap-3">
@@ -431,7 +431,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
           const n = nearest(p);
           const names = (arr: [string, string | undefined][]) => arr.map(([s]) => bySlot[s]?.name ?? s).join(', ');
           return (
-            <li key={p.id} className={`rounded-2xl border p-3.5 ${p.visited ? 'border-slate-800 bg-slate-900/40 opacity-75' : 'border-violet-500/30 bg-violet-500/5'}`} data-testid="place-card">
+            <li key={p.id} className={`motion-place-card rounded-2xl border p-3.5 ${p.visited ? 'border-slate-800 bg-slate-900/40 opacity-75' : 'border-violet-500/30 bg-violet-500/5'}`} data-testid="place-card">
               <div className="flex items-start gap-3">
                 <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${c.color}33`, color: c.color }} dangerouslySetInnerHTML={{ __html: categoryIconSvg(c.id, 18) }} />
                 <div className="min-w-0 flex-1">
@@ -496,7 +496,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
                 >
                   <CalendarPlus className="w-3.5 h-3.5" /> Nell’itinerario
                 </button>
-                <button type="button" onClick={() => markVisited(p.id, !p.visited)} aria-pressed={p.visited} className={`min-h-[44px] px-3 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5 ${p.visited ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-200'}`} data-testid="place-visited">
+                <button type="button" onClick={() => markVisited(p.id, !p.visited)} aria-pressed={p.visited} className={`motion-visited min-h-[44px] px-3 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5 ${p.visited ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-200'}`} data-testid="place-visited">
                   <Check className="w-3.5 h-3.5" /> {p.visited ? 'Visitato' : 'Segna visitato'}
                 </button>
               </div>

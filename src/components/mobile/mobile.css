@@ -107,6 +107,12 @@
 .ms-li { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-top: 1px solid var(--ms-line); font-size: 16.5px; width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: var(--ms-text); text-align: left; cursor: pointer; }
 .ms-li span { color: var(--ms-mute); font-size: 14px; display: inline-flex; align-items: center; }
 .ms-li svg { width: 18px; height: 18px; fill: none; stroke: var(--ms-mute); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-left: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ms-li svg { transition: transform 180ms var(--ease-out), stroke 180ms ease; }
+  .ms-li:is(:active, :focus-visible) svg { transform: translateX(4px); stroke: var(--ms-accent); }
+  .ms-find { transition: border-color 180ms ease; }
+  .ms-seg button { transition: color 180ms ease; }
+}
 
 /* Foglio della mappa: angoli in alto a 16 px */
 .ms-sheet { background: var(--ms-bg); border: 1px solid var(--ms-line-2); border-bottom: 0; border-radius: 16px 16px 0 0; }

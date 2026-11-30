@@ -20,7 +20,8 @@ export const RouteAlternatives: React.FC<{
   origin: MapLocation;
   destination: MapLocation | undefined;
   excludeLineIds?: readonly string[];
-}> = ({ network, origin, destination, excludeLineIds }) => {
+  compact?: boolean;
+}> = ({ network, origin, destination, excludeLineIds, compact = false }) => {
   const pref = useRoutePreference();
   const results = useMemo(() => {
     if (!network || !destination) return null;
@@ -49,15 +50,15 @@ export const RouteAlternatives: React.FC<{
             >
               <span className="flex items-center justify-center gap-1 text-[10.5px] font-bold"><Icon className="w-3 h-3" /> {r.label}</span>
               <span className="block text-sm font-mono font-bold tabular-nums mt-0.5">{rt.estimatedTotalMinutes} min</span>
-              <span className="block text-[10px] text-slate-400 leading-tight">
-                {rt.totalTransfers === 0 ? 'diretto' : `${rt.totalTransfers} ${rt.totalTransfers === 1 ? 'cambio' : 'cambi'}`} · {rt.totalWalkMeters} m a piedi
+              <span className={`block text-[10px] text-slate-400 leading-tight ${compact ? 'whitespace-nowrap' : ''}`}>
+                {rt.totalTransfers === 0 ? 'diretto' : `${rt.totalTransfers} ${rt.totalTransfers === 1 ? 'cambio' : 'cambi'}`} · {rt.totalWalkMeters} m{compact ? '' : ' a piedi'}
               </span>
             </button>
           );
         })}
       </div>
       <p className="text-[10.5px] text-slate-500 leading-snug">
-        {same ? 'Qui le tre scelte coincidono. ' : ''}Tempi calcolati dall’app (circa 2 minuti a fermata, 4 a ogni cambio, 75 m al minuto a piedi): non sono gli orari reali dei treni.
+        {compact ? `${same ? 'Le tre scelte coincidono. ' : ''}Tempi stimati: verifica gli orari prima di partire.` : `${same ? 'Qui le tre scelte coincidono. ' : ''}Tempi calcolati dall’app (circa 2 minuti a fermata, 4 a ogni cambio, 75 m al minuto a piedi): non sono gli orari reali dei treni.`}
       </p>
     </div>
   );

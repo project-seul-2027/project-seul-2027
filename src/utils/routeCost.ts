@@ -176,7 +176,12 @@ function nightPct(minOfDay: number): number {
 
 /** Stima del taxi tra partenza e arrivo, all'ora indicata (minuti dalla mezzanotte, ora di Seul) */
 export function taxiEstimate(route: MetroRouteResult, atMinOfDay: number): TaxiEstimate {
-  const straight = haversineMeters([route.origin.lat, route.origin.lng], [route.destination.lat, route.destination.lng]);
+  return taxiEstimateBetween([route.origin.lat, route.origin.lng], [route.destination.lat, route.destination.lng], atMinOfDay);
+}
+
+/** Stessa tariffa stimata, utilizzabile anche senza una tratta metro calcolata. */
+export function taxiEstimateBetween(origin: [number, number], destination: [number, number], atMinOfDay: number): TaxiEstimate {
+  const straight = haversineMeters(origin, destination);
   const roadKm = (straight * 1.35) / 1000;
   const meters = roadKm * 1000;
   const base = 4800 + Math.max(0, Math.ceil((meters - 1600) / 131)) * 100;

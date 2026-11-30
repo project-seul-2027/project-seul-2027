@@ -170,7 +170,7 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
   if (!open) return null;
   return (
     <div className="lg:hidden fixed inset-0 z-[55]" data-testid="quick-actions">
-      <button type="button" aria-label="Chiudi" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-[rgba(3,6,12,0.72)]" />
+      <button type="button" aria-label="Chiudi" tabIndex={-1} onClick={onClose} className="motion-backdrop-in absolute inset-0 bg-[rgba(3,6,12,0.72)]" />
       <section
         ref={ref}
         role="dialog"
@@ -192,7 +192,8 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
                 data-autofocus={i === 0 ? true : undefined}
                 onClick={() => onAction(a.id)}
                 data-testid={`qa-${a.id}`}
-                className="min-h-[96px] short:min-h-[76px] short:gap-1.5 rounded-xl bg-[#152231] active:bg-[#1c2d40] flex flex-col items-center justify-center gap-2.5 text-[14px] font-semibold text-[#eaf0f6] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
+                className="motion-quick-item min-h-[96px] short:min-h-[76px] short:gap-1.5 rounded-xl bg-[#152231] active:bg-[#1c2d40] flex flex-col items-center justify-center gap-2.5 text-[14px] font-semibold text-[#eaf0f6] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
+                style={{ animationDelay: `${i * 28}ms` }}
               >
                 <span className={`w-11 h-11 rounded-xl flex items-center justify-center ${a.tile}`}>
                   <a.icon className={`w-[22px] h-[22px] ${a.fg}`} />
@@ -283,7 +284,7 @@ export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, 
         role="dialog"
         aria-modal="true"
         aria-labelledby="more-title"
-        className="absolute inset-0 flex flex-col"
+        className="motion-more-in absolute inset-0 flex flex-col"
         style={{ background: 'var(--ms-bg)', color: 'var(--ms-text)', paddingBottom: 'calc(68px + env(safe-area-inset-bottom))', paddingTop: 'env(safe-area-inset-top)' }}
       >
         <header className="ms-top" style={{ paddingRight: 20 }}>
