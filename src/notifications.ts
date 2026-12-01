@@ -1,3 +1,4 @@
+import { requestPushPermission } from './notify/pushPermission';
 import { pushDeadline, PushSetupError } from './utils/pushDeadline';
 import { useCallback, useEffect, useState } from 'react';
 import { getApp } from 'firebase/app';
@@ -367,7 +368,8 @@ export async function inspectClosedAppPushTest(): Promise<ClosedPushTestState> {
 /** Da chiamare direttamente dal tocco dell'utente (iPhone richiede il gesto per il permesso). */
 export async function enablePush(uid: string): Promise<'on' | 'denied'> {
   if (navigator.onLine === false) throw new PushSetupError('Connettiti a Internet prima di attivare le notifiche.');
-  const permission = await pushDeadline(Notification.requestPermission(), 60_000, 'La richiesta di permesso è ancora aperta. Controlla l’avviso del browser e riprova.');
+  const permission = await requestPushPermission();
+  if (permission === 'default') throw new PushSetupError('Il permesso non è stato scelto. Controlla le notifiche nelle impostazioni del sito nel browser e riprova.');
   if (permission !== 'granted') return 'denied';
   const token = await fetchToken();
   await saveToken(uid, token);
@@ -433,7 +435,7 @@ export function usePush(uid: string | undefined) {
     } catch (err) {
       console.warn('Attivazione notifiche non riuscita:', err);
       setError(err instanceof PushSetupError ? err.message : 'Non sono riuscito ad attivarle. Riprova tra poco.');
-      setStatus('off');
+      setStatus(typeof Notification !== 'undefined' && Notification.permission === 'denied' ? 'denied' : 'off');
     }
   }, [uid]);
 
