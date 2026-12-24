@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { History, GitCommit, ExternalLink, Search, ChevronDown, ChevronUp, Sparkles, Tag } from 'lucide-react';
 import { APP_VERSION, CHANGELOG, REPO_URL, seriesOf, type ChangelogBlock, type ChangelogEntry } from '../data/changelog';
 import { FoldText } from './mobile/FoldText';
-import { useMediaQuery } from '../pwa';
+import { BUILD_ID, useMediaQuery } from '../pwa';
 
 const PAGE_SIZE = 25;
 const COLLAPSED_ITEMS = 4;
@@ -58,7 +58,7 @@ const EntryCard: React.FC<{ entry: ChangelogEntry; isLatest: boolean; isCurrent:
             Ultima
           </span>
         )}
-        {isCurrent && !isLatest && (
+        {isCurrent && (
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
             In uso
           </span>
@@ -131,6 +131,8 @@ const EntryCard: React.FC<{ entry: ChangelogEntry; isLatest: boolean; isCurrent:
 /** Elenco degli aggiornamenti pubblicati su GitHub, con numero di versione. */
 export const ChangelogView: React.FC = () => {
   const entries = CHANGELOG?.entries ?? [];
+  const currentEntry = entries.find((entry) => entry.short === BUILD_ID)
+    ?? (BUILD_ID.startsWith('dev') ? entries[0] : undefined);
   const [series, setSeries] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -266,7 +268,7 @@ export const ChangelogView: React.FC = () => {
 
           <div className="space-y-3 lg:space-y-0 lg:max-w-4xl">
             {shown.map((entry) => (
-              <EntryCard key={entry.sha} entry={entry} isLatest={entry === entries[0]} isCurrent={entry.version === APP_VERSION} isDesktop={isDesktop} />
+              <EntryCard key={entry.sha} entry={entry} isLatest={entry === entries[0]} isCurrent={entry === currentEntry} isDesktop={isDesktop} />
             ))}
 
             {filtered.length === 0 && (
