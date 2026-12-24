@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Outfit;
+  src: url('./assets/fonts/outfit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url('./assets/fonts/plus-jakarta-sans.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 /*
  * Design system mobile (Seul 2027 · nuova UI telefono).
  * Ciano = unico colore d'interazione; i colori "fam" identificano le famiglie di sezioni
@@ -576,6 +592,18 @@ body {
 .page-anim-slide-left { animation: page-slide-from-left 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .page-anim-fade { animation: page-fade 240ms ease-out; }
 
+/* Cambio sottopagina / sottocategoria via swipe o tab: rapido, senza fill-mode per non bloccare i modali fixed */
+@keyframes subpage-from-right {
+  from { opacity: 0; transform: translate3d(26px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes subpage-from-left {
+  from { opacity: 0; transform: translate3d(-26px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+.subpage-anim-next { animation: subpage-from-right 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.subpage-anim-prev { animation: subpage-from-left 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
 /* Foto aperta dalla galleria: il visualizzatore compare ingrandendosi */
 @keyframes viewer-in {
   from { opacity: 0; transform: scale(0.96); }
@@ -601,6 +629,8 @@ body {
   .page-anim-slide-right,
   .page-anim-slide-left,
   .page-anim-fade,
+  .subpage-anim-next,
+  .subpage-anim-prev,
   .animate-viewer-in {
     animation: none;
   }
@@ -1053,7 +1083,7 @@ textarea.xp-field { height: auto; padding: 12px 14px; resize: none; }
 .alloggi-tab-in { animation: alloggi-tab-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alloggi-list-return { animation: alloggi-list-back 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alloggi-detail-hero { animation: alloggi-hero-settle 420ms cubic-bezier(0.16, 1, 0.3, 1) both; will-change: transform, opacity; }
-.alloggi-detail-body { animation: alloggi-body-rise 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.alloggi-detail-body { animation: alloggi-body-rise 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alloggi-price-pop { animation: alloggi-price-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alloggi-vote-pop { animation: alloggi-vote-confirm 260ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alloggi-modal-bg { animation: alloggi-fade 180ms ease-out both; }
@@ -1072,7 +1102,7 @@ textarea.xp-field { height: auto; padding: 12px 14px; resize: none; }
   to { opacity: 1; transform: scale(1); }
 }
 @keyframes alloggi-body-rise {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0.92; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes alloggi-price-in {

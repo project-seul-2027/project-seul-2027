@@ -23,6 +23,7 @@ const PARALLEL = 4;
 const GLYPH_RANGES = ['0-255', '256-511', '8192-8447'];
 
 export interface MapPackMeta {
+  cacheName?: string;
   savedAt: string;
   bytes: number;
   tiles: number;
@@ -56,15 +57,22 @@ function writeMapMeta(meta: MapPackMeta | null) {
 
 export async function getMapPackState(): Promise<{ supported: boolean; installed: boolean; meta: MapPackMeta | null }> {
   if (!isMapPackSupported()) return { supported: false, installed: false, meta: null };
-  const has = await caches.has(MAP_CACHE);
-  const meta = has ? readMapMeta() : null;
-  return { supported: true, installed: has && !!meta, meta };
+  const meta = readMapMeta();
+  if (!meta) return { supported: true, installed: false, meta: null };
+  const cache = await openMapCache();
+  const installed = (await cache.keys()).length >= meta.tiles + 2;
+  return { supported: true, installed, meta: installed ? meta : null };
+}
+
+export function openMapCache() {
+  const name = readMapMeta()?.cacheName;
+  return caches.open(name?.startsWith(MAP_CACHE + '-') ? name : MAP_CACHE);
 }
 
 /** Stile pronto per MapLibre, letto dalla cache (null se lo sfondo offline non è stato scaricato). */
 export async function loadOfflineStyle(theme: MapThemeKey): Promise<Record<string, unknown> | null> {
   try {
-    const cache = await caches.open(MAP_CACHE);
+    const cache = await openMapCache();
     const res = await cache.match(styleKey(theme));
     return res ? ((await res.json()) as Record<string, unknown>) : null;
   } catch {
@@ -170,8 +178,8 @@ function latinOnlyLabels(layers: StyleLayer[]) {
 
 export async function downloadMapPack(onProgress: (p: MapDownloadProgress) => void, signal?: AbortSignal): Promise<MapPackMeta> {
   if (!isMapPackSupported()) throw new Error('Questo browser non permette l’uso offline.');
-  await caches.delete(MAP_CACHE);
-  const cache = await caches.open(MAP_CACHE);
+  const cacheName = MAP_CACHE + '-' + crypto.randomUUID();
+  const cache = await caches.open(cacheName);
   let bytes = 0;
   const abortIf = () => {
     if (signal?.aborted) throw new MapDownloadCancelled();
@@ -251,11 +259,13 @@ export async function downloadMapPack(onProgress: (p: MapDownloadProgress) => vo
             stored += 1;
           } else if (!(item.tile && res.status === 404)) {
             // Un riquadro senza dati (mare, montagna vuota) risponde 404: va bene. Un file di stile mancante no.
+            if (item.tile) partial = true;
             if (!item.tile) throw new Error(`File non scaricato (${res.status})`);
           }
         } catch (err) {
           if (signal?.aborted) return;
           if (!item.tile) throw err;
+          partial = true;
         }
         done += 1;
         onProgress({ done, total: urls.length, bytes, stage: 'riquadri' });
@@ -264,17 +274,28 @@ export async function downloadMapPack(onProgress: (p: MapDownloadProgress) => vo
     await Promise.all(Array.from({ length: PARALLEL }, worker));
     abortIf();
 
-    const meta: MapPackMeta = { savedAt: new Date().toISOString(), bytes, tiles: stored, maxZoom, partial };
-    writeMapMeta(meta);
+    if (!tiles.length || stored <= new Set(files).size) throw new Error('Nessun riquadro disponibile.');
+    const oldMeta = readMapMeta();
+    const previous = oldMeta?.cacheName;
+    const meta: MapPackMeta = { cacheName, savedAt: new Date().toISOString(), bytes, tiles: stored, maxZoom, partial };
+    const index = await caches.open(MAP_CACHE);
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+    try {
+      await index.put(styleKey('dark') + '?active', new Response(cacheName));
+    } catch (error) {
+      writeMapMeta(oldMeta);
+      throw error;
+    }
+    if (previous?.startsWith(MAP_CACHE + '-')) await caches.delete(previous).catch(() => false);
     return meta;
   } catch (err) {
-    await caches.delete(MAP_CACHE);
-    writeMapMeta(null);
+    await caches.delete(cacheName);
     throw err;
   }
 }
 
 export async function removeMapPack(): Promise<void> {
-  await caches.delete(MAP_CACHE);
+  const names = await caches.keys();
+  await Promise.all(names.filter(n => n === MAP_CACHE || n.startsWith(MAP_CACHE + '-')).map(n => caches.delete(n)));
   writeMapMeta(null);
 }

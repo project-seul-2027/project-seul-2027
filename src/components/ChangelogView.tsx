@@ -63,10 +63,10 @@ const EntryCard: React.FC<{ entry: ChangelogEntry; isLatest: boolean; isCurrent:
             In uso
           </span>
         )}
-        {entry.release && (
+        {(entry.status === 'stable' || entry.status === 'development' || entry.release) && (
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40 flex items-center gap-1">
             <Tag className="w-3 h-3" />
-            Nuova serie {seriesOf(entry.version)}
+            {entry.status === 'stable' ? 'Release stabile' : entry.status === 'development' ? 'In sviluppo' : `Serie storica ${seriesOf(entry.version)}`}
           </span>
         )}
         <span className="ml-auto lg:ml-0 text-[11px] text-slate-400 font-mono tabular-nums">
@@ -185,7 +185,7 @@ export const ChangelogView: React.FC = () => {
             <FoldText className="text-xs text-slate-400 leading-relaxed">
               {entries.length > 0 ? (
                 <>
-                  Ogni aggiornamento pubblicato su GitHub ha il suo numero di versione: {entries.length}{' '}
+                  Release stabili e commit di sviluppo: {entries.length}{' '}
                   {entries.length === 1 ? 'aggiornamento' : 'aggiornamenti'}
                   {oldest && ` dal ${dateFormat.format(new Date(oldest.date))}`}. Versione in uso: v{APP_VERSION}.
                 </>

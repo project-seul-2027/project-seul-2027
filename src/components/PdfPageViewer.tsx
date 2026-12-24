@@ -1,18 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
-
-// Il PDF viene disegnato pagina per pagina su <canvas>: funziona su Android e iPhone,
-// anche dentro l'app installata, senza scaricare il file e senza aprire nuove schede.
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.25;
 
 interface PdfPageProps {
-  pdf: pdfjsLib.PDFDocumentProxy;
+  pdf: PDFDocumentProxy;
   pageNumber: number;
   cssWidth: number;
   /** Altezza prevista della pagina, riservata subito: il layout non si sposta mentre le pagine si disegnano */
@@ -28,7 +23,7 @@ const PdfPage: React.FC<PdfPageProps> = ({ pdf, pageNumber, cssWidth, minHeight,
     const canvas = canvasRef.current;
     if (!canvas || cssWidth <= 0) return;
     let cancelled = false;
-    let task: pdfjsLib.RenderTask | null = null;
+    let task: RenderTask | null = null;
 
     (async () => {
       try {
@@ -82,7 +77,7 @@ interface PdfPageViewerProps {
   /** Chiamata quando scorrendo cambia la pagina in vista. */
   onPageChange?: (page: number) => void;
   /** Chiamata quando il documento è stato aperto (per leggerne i titoli). */
-  onDocument?: (doc: pdfjsLib.PDFDocumentProxy) => void;
+  onDocument?: (doc: PDFDocumentProxy) => void;
   /** Pulsanti extra a destra della barra (solo variante desktop). */
   actions?: React.ReactNode;
   /** 'desk': barra e sfondo nello stile delle pagine desktop. 'phone': nessuna barra, lo zoom è un controllo sopra le pagine. */
@@ -98,7 +93,7 @@ export const PdfPageViewer: React.FC<PdfPageViewerProps> = ({ url, targetPage, t
   const btn = desk ? 'pdfv-btn' : 'w-10 h-10 rounded-lg flex items-center justify-center hover:bg-slate-800 disabled:opacity-30 transition-colors';
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [pdf, setPdf] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
   /** Larghezza della colonna in cui sta il lettore, calcolata dalla finestra e non dal contenuto: non cambia se compare una barra di scorrimento */
@@ -109,27 +104,35 @@ export const PdfPageViewer: React.FC<PdfPageViewerProps> = ({ url, targetPage, t
   const [aspect, setAspect] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  // Caricamento del documento
+  // Caricamento del documento (pdfjs-dist caricato dinamicamente per non appesantire il bundle iniziale)
   useEffect(() => {
     setError(null);
     setPdf(null);
-    const task = pdfjsLib.getDocument({ url });
     let cancelled = false;
-    task.promise
-      .then(async (doc) => {
+    let task: { promise: Promise<PDFDocumentProxy>; destroy: () => void } | null = null;
+    (async () => {
+      try {
+        const [pdfjsLib, { default: workerUrl }] = await Promise.all([
+          import('pdfjs-dist'),
+          import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+        ]);
+        if (cancelled) return;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+        task = pdfjsLib.getDocument({ url });
+        const doc = await task.promise;
         if (cancelled) return;
         const first = (await doc.getPage(1)).getViewport({ scale: 1 });
         if (cancelled) return;
         setAspect(first.height / first.width);
         setNumPages(doc.numPages);
         setPdf(doc);
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setError('Impossibile mostrare il PDF. Puoi scaricarlo con il pulsante qui sopra.');
-      });
+      }
+    })();
     return () => {
       cancelled = true;
-      task.destroy();
+      task?.destroy();
     };
   }, [url]);
 

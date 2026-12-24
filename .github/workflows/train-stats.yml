@@ -1,0 +1,29 @@
+# Puntualità dei treni del 1 marzo (RE 25201 e FR 9700):
+# interroga ViaggiaTreno dopo l'arrivo a Milano Centrale e salva i ritardi reali in Firestore `trainStats`.
+name: Puntualità dei treni
+
+on:
+  schedule:
+    - cron: '25 8 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Solo elenco, non salva niente
+        type: boolean
+        default: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepara
+        run: npm install --no-save --no-package-lock --legacy-peer-deps firebase-admin@13
+      - name: Aggiorna trainStats
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
+        run: node --experimental-strip-types scripts/train-stats.mts

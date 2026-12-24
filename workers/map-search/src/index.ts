@@ -68,6 +68,7 @@ type FirestoreValue = {
   booleanValue?: boolean;
   timestampValue?: string;
   arrayValue?: { values?: FirestoreValue[] };
+  mapValue?: { fields?: Record<string, FirestoreValue> };
 };
 type FirestoreDocument = { name: string; fields?: Record<string, FirestoreValue> };
 
@@ -118,45 +119,34 @@ async function authorizedJson(url: string, accessToken: string, init: RequestIni
   return fetch(url, { ...init, headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
 }
 
-async function sendPushTest(env: Env, claims: Claims, testId = `push-test-${Date.now()}`): Promise<{ accepted: number; total: number; testId: string }> {
+async function preparePushTest(env: Env, claims: Claims, registration: string, deviceId: string) {
   if (!env.FIREBASE_SERVICE_ACCOUNT) throw new Error('push-not-configured');
   const accessToken = await googleAccessToken(env.FIREBASE_SERVICE_ACCOUNT);
-  const tokenResponse = await authorizedJson(`${firestoreBase(env.FIREBASE_PROJECT_ID)}:runQuery`, accessToken, {
-    method: 'POST',
-    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'pushTokens' }], select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'token' }] } } })
-  });
-  if (!tokenResponse.ok) throw new Error(`tokens:${tokenResponse.status}`);
-  const rows = await tokenResponse.json() as Array<{ document?: FirestoreDocument }>;
-  const entries = rows.flatMap((row) => {
-    if (!row.document || fieldString(row.document, 'uid') !== claims.sub) return [];
-    const token = fieldString(row.document, 'token');
-    return token ? [{ id: documentId(row.document), token }] : [];
-  });
+  const id = encodeURIComponent(claims.sub + '_' + registration);
+  const res = await authorizedJson(`${firestoreBase(env.FIREBASE_PROJECT_ID)}/pushTokens/${id}`, accessToken);
+  if (!res.ok) return null;
+  const record = await res.json() as FirestoreDocument;
+  const token = fieldString(record, 'token');
+  if (!token || fieldString(record, 'uid') !== claims.sub || fieldString(record, 'deviceId') !== deviceId) return null;
+  const testId = `push-test-${crypto.randomUUID()}`;
   const title = 'Test notifica Seul 2027';
   const body = 'Questa è una vera notifica inviata dal server al tuo dispositivo.';
   const url = `${env.SITE_URL.replace(/\/?$/, '/')}?p=today`;
   const tag = testId;
-  let accepted = 0;
-  for (const entry of entries) {
+  async function send() {
     const response = await authorizedJson(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`, accessToken, {
       method: 'POST',
       body: JSON.stringify({ message: {
-        token: entry.token,
+        token,
+        android: { priority: 'high', ttl: '300s', notification: { tag } },
         notification: { title, body },
         data: { title, body, url, tag, critical: '0' },
         webpush: { headers: { TTL: '300', Urgency: 'high' }, fcm_options: { link: url } }
       } })
     });
-    if (response.ok) {
-      accepted += 1;
-      continue;
-    }
-    const detail = await response.text();
-    if (response.status === 404 || detail.includes('UNREGISTERED')) {
-      await authorizedJson(`${firestoreBase(env.FIREBASE_PROJECT_ID)}/pushTokens/${encodeURIComponent(entry.id)}`, accessToken, { method: 'DELETE' }).catch(() => undefined);
-    }
+    return { accepted: Number(response.ok), total: 1, testId };
   }
-  return { accepted, total: entries.length, testId: tag };
+  return { send, testId };
 }
 
 async function sendMeetupPush(env: Env, claims: Claims, meetupId: string): Promise<{ sent: number; accepted: number; total: number }> {
@@ -178,7 +168,12 @@ async function sendMeetupPush(env: Env, claims: Claims, meetupId: string): Promi
 
   const tokenResponse = await authorizedJson(`${firestoreBase(env.FIREBASE_PROJECT_ID)}:runQuery`, accessToken, {
     method: 'POST',
-    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'pushTokens' }], select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'token' }] } } })
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'pushTokens' }],
+        select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'token' }] }
+      }
+    })
   });
   if (!tokenResponse.ok) throw new Error(`tokens:${tokenResponse.status}`);
   const tokenRows = await tokenResponse.json() as Array<{ document?: FirestoreDocument }>;
@@ -242,6 +237,233 @@ async function sendMeetupPush(env: Env, claims: Claims, meetupId: string): Promi
     } })
   });
   if (!logResponse.ok) throw new Error(`push-log:${logResponse.status}`);
+  return { sent: sentNow, accepted: accepted.size, total: unique.size - removed.size };
+}
+
+async function sendFeedbackPush(
+  env: Env,
+  claims: Claims,
+  body: Record<string, unknown>
+): Promise<{ sent: number; accepted: number; total: number }> {
+  const itemId = typeof body.itemId === 'string' ? body.itemId.trim() : '';
+  const event = typeof body.event === 'string' ? body.event : '';
+  if (!/^[A-Za-z0-9_-]{6,80}$/.test(itemId)) throw new Error('feedback-id');
+  if (!['new_poll', 'poll_response', 'new_idea', 'idea_comment', 'idea_status'].includes(event)) {
+    throw new Error('feedback-event');
+  }
+  if (!env.FIREBASE_SERVICE_ACCOUNT) throw new Error('push-not-configured');
+
+  const accessToken = await googleAccessToken(env.FIREBASE_SERVICE_ACCOUNT);
+  const base = firestoreBase(env.FIREBASE_PROJECT_ID);
+
+  const [slot1Res, fbRes, profileRes] = await Promise.all([
+    authorizedJson(`${base}/slots/t1`, accessToken),
+    authorizedJson(`${base}/feedback/${encodeURIComponent(itemId)}`, accessToken),
+    authorizedJson(`${base}/profiles/${encodeURIComponent(claims.sub)}`, accessToken)
+  ]);
+
+  if (!slot1Res.ok) throw new Error(`slot1:${slot1Res.status}`);
+  if (!fbRes.ok) throw new Error(`feedback:${fbRes.status}`);
+
+  const slot1Doc = (await slot1Res.json()) as FirestoreDocument;
+  const fbDoc = (await fbRes.json()) as FirestoreDocument;
+  const profileDoc = profileRes.ok ? ((await profileRes.json()) as FirestoreDocument) : null;
+
+  const t1Uid = fieldString(slot1Doc, 'uid');
+  if (!t1Uid) throw new Error('slot1-empty');
+
+  const senderName =
+    (profileDoc && (fieldString(profileDoc, 'firstName') || fieldString(profileDoc, 'displayName'))) ||
+    (claims.email ? claims.email.split('@')[0] : 'Un partecipante');
+
+  const kind = fieldString(fbDoc, 'kind');
+  const now = Date.now();
+  const recentFloor = now - 10 * 60_000;
+
+  let title = '';
+  let pushBody = '';
+  let logKey = '';
+  let tag = '';
+  let singleTargetUid: string | null = null;
+  let allExceptUid: string | null = null;
+
+  if (event === 'new_poll') {
+    const createdBy = fieldString(fbDoc, 'createdBy');
+    const createdAt = fieldNumber(fbDoc, 'createdAt');
+    if (kind !== 'poll' || createdBy !== claims.sub || claims.sub !== t1Uid || createdAt < recentFloor) {
+      throw new Error('feedback-poll-owner');
+    }
+    const area = fieldString(fbDoc, 'area');
+    const question = fieldString(fbDoc, 'question');
+    title = area ? `Nuovo sondaggio · ${area}` : 'Nuovo sondaggio sull’app';
+    pushBody = question.slice(0, 120) || 'Apri Feedback per rispondere.';
+    logKey = `fb-poll-new-${itemId}`;
+    tag = `fb-poll-${itemId}`;
+    allExceptUid = claims.sub;
+  } else if (event === 'poll_response') {
+    const slot = typeof body.slot === 'string' ? body.slot : '';
+    if (kind !== 'poll' || !['t1', 't2', 't3', 't4'].includes(slot)) throw new Error('feedback-slot');
+    const respFields = fbDoc.fields?.responses?.mapValue?.fields?.[slot]?.mapValue?.fields;
+    const respUid = respFields?.uid?.stringValue ?? '';
+    const respAt = Number(respFields?.updatedAt?.integerValue ?? respFields?.updatedAt?.doubleValue ?? 0);
+    if (respUid !== claims.sub || respAt < recentFloor) throw new Error('feedback-resp-owner');
+    if (claims.sub === t1Uid) return { sent: 0, accepted: 0, total: 0 };
+
+    const question = fieldString(fbDoc, 'question');
+    const note = (respFields?.note?.stringValue ?? '').trim();
+    title = `${senderName} ha risposto al sondaggio`;
+    pushBody = note ? `“${note.slice(0, 80)}” · ${question.slice(0, 50)}` : question.slice(0, 120);
+    logKey = `fb-resp-${itemId}-${slot}-${Math.floor(respAt / 1000)}`;
+    tag = `fb-poll-${itemId}`;
+    singleTargetUid = t1Uid;
+  } else if (event === 'new_idea') {
+    const createdBy = fieldString(fbDoc, 'createdBy');
+    const createdAt = fieldNumber(fbDoc, 'createdAt');
+    if (kind !== 'idea' || createdBy !== claims.sub || createdAt < recentFloor) {
+      throw new Error('feedback-idea-owner');
+    }
+    if (claims.sub === t1Uid) return { sent: 0, accepted: 0, total: 0 };
+    const area = fieldString(fbDoc, 'area');
+    title = `${senderName} ha proposto un’idea${area ? ` (${area})` : ''}`;
+    pushBody = fieldString(fbDoc, 'title').slice(0, 120);
+    logKey = `fb-idea-${itemId}`;
+    tag = `fb-idea-${itemId}`;
+    singleTargetUid = t1Uid;
+  } else if (event === 'idea_comment') {
+    const commentId = typeof body.commentId === 'string' ? body.commentId.trim() : '';
+    if (kind !== 'idea' || !commentId) throw new Error('feedback-comment');
+    const list = fbDoc.fields?.comments?.arrayValue?.values ?? [];
+    const found = list.find((v) => v.mapValue?.fields?.id?.stringValue === commentId)?.mapValue?.fields;
+    const cUid = found?.uid?.stringValue ?? '';
+    const cAt = Number(found?.createdAt?.integerValue ?? found?.createdAt?.doubleValue ?? 0);
+    const cText = (found?.text?.stringValue ?? '').trim();
+    if (!found || cUid !== claims.sub || cAt < recentFloor) throw new Error('feedback-comment-owner');
+
+    const ideaAuthor = fieldString(fbDoc, 'createdBy');
+    const ideaTitle = fieldString(fbDoc, 'title');
+    if (claims.sub !== t1Uid) {
+      singleTargetUid = t1Uid;
+      title = `${senderName} ha commentato “${ideaTitle.slice(0, 40)}”`;
+    } else if (ideaAuthor && ideaAuthor !== t1Uid) {
+      singleTargetUid = ideaAuthor;
+      title = `${senderName} ha risposto alla tua idea`;
+    } else {
+      return { sent: 0, accepted: 0, total: 0 };
+    }
+    pushBody = cText.slice(0, 120);
+    logKey = `fb-cmt-${itemId}-${commentId}`;
+    tag = `fb-idea-${itemId}`;
+  } else if (event === 'idea_status') {
+    const updatedAt = fieldNumber(fbDoc, 'updatedAt');
+    const status = fieldString(fbDoc, 'status');
+    const ideaAuthor = fieldString(fbDoc, 'createdBy');
+    if (kind !== 'idea' || claims.sub !== t1Uid || updatedAt < recentFloor) {
+      throw new Error('feedback-status-owner');
+    }
+    if (!ideaAuthor || ideaAuthor === t1Uid || (status !== 'planned' && status !== 'done')) {
+      return { sent: 0, accepted: 0, total: 0 };
+    }
+    const statusLabel = status === 'done' ? 'Fatta' : 'In corso';
+    title = `La tua idea è “${statusLabel}”`;
+    pushBody = fieldString(fbDoc, 'title').slice(0, 120);
+    logKey = `fb-st-${itemId}-${status}`;
+    tag = `fb-idea-${itemId}`;
+    singleTargetUid = ideaAuthor;
+  }
+
+  const logUrl = `${base}/pushLog/${encodeURIComponent(logKey)}`;
+  const oldLogRes = await authorizedJson(logUrl, accessToken);
+  const oldLog = oldLogRes.ok ? ((await oldLogRes.json()) as FirestoreDocument) : null;
+  const accepted = new Set(
+    (oldLog?.fields?.acceptedIds?.arrayValue?.values ?? []).map((v) => v.stringValue ?? '').filter(Boolean)
+  );
+
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: 'pushTokens' }],
+    select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'token' }, { fieldPath: 'prefs' }] }
+  };
+  if (singleTargetUid) {
+    structuredQuery.where = {
+      fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: singleTargetUid } }
+    };
+  }
+
+  const tokenRes = await authorizedJson(`${base}:runQuery`, accessToken, {
+    method: 'POST',
+    body: JSON.stringify({ structuredQuery })
+  });
+  if (!tokenRes.ok) throw new Error(`tokens:${tokenRes.status}`);
+  const tokenRows = (await tokenRes.json()) as Array<{ document?: FirestoreDocument }>;
+  const unique = new Map<string, { id: string; uid: string; token: string }>();
+
+  for (const row of tokenRows) {
+    if (!row.document) continue;
+    const uid = fieldString(row.document, 'uid');
+    if (!uid) continue;
+    if (allExceptUid && uid === allExceptUid) continue;
+    if (singleTargetUid && uid !== singleTargetUid) continue;
+    const groupPref = row.document.fields?.prefs?.mapValue?.fields?.group?.booleanValue;
+    if (groupPref === false) continue;
+    const token = fieldString(row.document, 'token');
+    if (token && !unique.has(token)) {
+      unique.set(token, { id: documentId(row.document), uid, token });
+    }
+  }
+
+  const activeIds = new Set([...unique.values()].map((e) => e.id));
+  for (const id of accepted) if (!activeIds.has(id)) accepted.delete(id);
+
+  const appUrl = `${env.SITE_URL.replace(/\/?$/, '/')}?p=feedback`;
+  let sentNow = 0;
+  const removed = new Set<string>();
+
+  for (const entry of unique.values()) {
+    if (accepted.has(entry.id)) continue;
+    const response = await authorizedJson(
+      `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`,
+      accessToken,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          message: {
+            token: entry.token,
+            notification: { title, body: pushBody },
+            data: { title, body: pushBody, url: appUrl, tag, critical: '0' },
+            android: { priority: 'HIGH' },
+            webpush: { headers: { TTL: '86400', Urgency: 'high' }, fcm_options: { link: appUrl } }
+          }
+        })
+      }
+    );
+    if (response.ok) {
+      accepted.add(entry.id);
+      sentNow += 1;
+    } else {
+      const detail = await response.text();
+      const dead = response.status === 404 || detail.includes('UNREGISTERED') || detail.includes('INVALID_ARGUMENT');
+      if (dead) {
+        removed.add(entry.id);
+        await authorizedJson(`${base}/pushTokens/${encodeURIComponent(entry.id)}`, accessToken, {
+          method: 'DELETE'
+        }).catch(() => undefined);
+      }
+    }
+  }
+
+  const values = [...accepted].map((id) => ({ stringValue: id }));
+  await authorizedJson(logUrl, accessToken, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      fields: {
+        at: { integerValue: String(now) },
+        via: { stringValue: 'cloudflare-worker-feedback' },
+        acceptedIds: { arrayValue: { values } },
+        sent: { integerValue: String(accepted.size) },
+        total: { integerValue: String(unique.size - removed.size) }
+      }
+    })
+  });
+
   return { sent: sentNow, accepted: accepted.size, total: unique.size - removed.size };
 }
 
@@ -450,14 +672,15 @@ async function handleVisionScan(env: Env, body: Record<string, unknown>): Promis
   if (kind === 'menu') {
     const lang = body.lang === 'zh' ? 'zh' : 'ko';
     const rawProfiles = Array.isArray(body.groupProfiles) ? body.groupProfiles : [];
+    const cleanPromptField = (v: unknown, max: number) => String(v ?? '').replace(/[\r\n\t"]+/g, ' ').trim().slice(0, max);
     const profiles: VisionGroupProfile[] = rawProfiles
       .slice(0, 6)
       .map((item) => {
         const p = item as Record<string, unknown>;
         return {
-          name: String(p?.name ?? '').slice(0, 40).trim(),
-          diet: String(p?.diet ?? '').slice(0, 80).trim(),
-          allergies: String(p?.allergies ?? '').slice(0, 160).trim()
+          name: cleanPromptField(p?.name, 40),
+          diet: cleanPromptField(p?.diet, 80),
+          allergies: cleanPromptField(p?.allergies, 160)
         };
       })
       .filter((p) => p.name);
@@ -549,6 +772,11 @@ export default {
       const email = claims.email!.toLowerCase();
       if (!allowed.length || !allowed.includes(email)) return json({ error: 'Not a trip participant' }, 403, origin);
       const now = Date.now(), window = windows.get(claims.sub);
+      if (windows.size > 100) {
+        for (const [k, v] of windows) {
+          if (now - v.start >= 60_000) windows.delete(k);
+        }
+      }
       if (window && now - window.start < 60_000 && window.count >= 12) return json({ error: 'Rate limit' }, 429, origin);
       windows.set(claims.sub, !window || now - window.start >= 60_000 ? { start: now, count: 1 } : { ...window, count: window.count + 1 });
       const body = await request.json() as Record<string, unknown>;
@@ -615,18 +843,29 @@ export default {
         console.info('Vision scan completed', { kind: result.kind });
         return json(result, 200, origin);
       }
-      if (new URL(request.url).pathname.endsWith('/push-test')) {
+      const path = new URL(request.url).pathname;
+      if (path === '/push-test' || path === '/device-push-test') {
+        // Legacy clients omit both identifiers. Never guess which phone made the request.
+        if (path === '/push-test' && !body.registration && !body.deviceId) {
+          return json({ error: 'Update required', code: 'CLIENT_UPDATE_REQUIRED' }, 426, origin);
+        }
+        if (typeof body.registration !== 'string' || !/^[a-f0-9]{32}$/.test(body.registration)
+          || typeof body.deviceId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(body.deviceId)) {
+          return json({ error: 'Device required' }, 400, origin);
+        }
+        const target = await preparePushTest(env, claims, body.registration, body.deviceId);
+        if (!target) return json({ error: 'Device unavailable' }, 409, origin);
         const delaySeconds = Math.min(10, Math.max(0, Number(body.delaySeconds) || 0));
         if (delaySeconds > 0) {
-          const testId = `push-test-${Date.now()}`;
+          const { testId } = target;
           ctx.waitUntil((async () => {
             await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
-            const result = await sendPushTest(env, claims, testId);
+            const result = await target.send();
             console.info('Delayed push test completed', { acceptedDevices: result.accepted, registeredDevices: result.total });
           })());
-          return json({ accepted: 0, total: 0, testId, scheduled: true }, 202, origin);
+          return json({ accepted: 0, total: 1, testId, scheduled: true }, 202, origin);
         }
-        const result = await sendPushTest(env, claims);
+        const result = await target.send();
         console.info('Push test completed', { acceptedDevices: result.accepted, registeredDevices: result.total });
         return json(result, result.accepted === result.total && result.total > 0 ? 200 : 503, origin);
       }
@@ -635,6 +874,11 @@ export default {
         const result = await sendMeetupPush(env, claims, body.meetupId);
         console.info('Meetup push completed', { sentNow: result.sent, acceptedDevices: result.accepted, registeredDevices: result.total });
         return json(result, result.accepted === result.total ? 200 : 503, origin);
+      }
+      if (new URL(request.url).pathname.endsWith('/feedback-push')) {
+        const result = await sendFeedbackPush(env, claims, body);
+        console.info('Feedback push completed', { sentNow: result.sent, acceptedDevices: result.accepted, registeredDevices: result.total });
+        return json(result, 200, origin);
       }
       if (typeof body.need === 'string') {
         // Ricerca per bisogno: solo punti in Corea, solo bisogni dell'elenco

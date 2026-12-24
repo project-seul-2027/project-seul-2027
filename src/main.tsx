@@ -1,3 +1,5 @@
+import { initializeNative } from './native/lifecycle';
+import { AndroidUpdatePrompt } from './native/AndroidUpdatePrompt';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {AuthProvider} from './auth/AuthContext';
@@ -18,11 +20,17 @@ try {
   /* non essenziale */
 }
 
+async function startApp() {
+await initializeNative().catch(error => console.warn('Avvio nativo:', error));
 createRoot(document.getElementById('root')!).render(
   <AuthProvider>
     <App />
+    <AndroidUpdatePrompt />
   </AuthProvider>
 );
 
 // Appena l'app è dipinta si chiude la schermata di avvio (vedi index.html)
 requestAnimationFrame(() => requestAnimationFrame(() => (window as unknown as { __hideSplash?: () => void }).__hideSplash?.()));
+
+}
+void startApp();

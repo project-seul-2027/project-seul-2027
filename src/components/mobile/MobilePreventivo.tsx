@@ -9,9 +9,11 @@ import {
 import type { LiveExchangeRates } from '../../services/currencyService';
 import { useAuth } from '../../auth/AuthContext';
 import { useSeoulHome } from '../../services/homeInfoService';
+import { useSwipeTabs } from '../../utils/useSwipeTabs';
 import './mobile.css';
 
 type SubTab = 'estimates' | 'converter' | 'saver_tips';
+const PREVENTIVO_TABS: SubTab[] = ['estimates', 'converter', 'saver_tips'];
 type Currency = 'KRW' | 'EUR' | 'CNY';
 
 interface MobilePreventivoProps {
@@ -34,9 +36,55 @@ interface ParsedBudgetRow {
   groupKey: 'nightlife' | 'food' | 'other';
   dotColor: string;
   isBeijing?: boolean;
+  excluded?: boolean;
+}
+
+const STAY_RATIO_8N = 8 / 17;
+const AREX_ROUNDTRIP_EUR = 8;
+
+function scaleRowFor8Nights(row: ParsedBudgetRow): ParsedBudgetRow {
+  if (row.isBeijing) {
+    return {
+      ...row,
+      shortNote: 'Scalo lungo del 19 marzo (rientro 17 notti)',
+      perPersonLabel: '0 €',
+      minEur: 0,
+      maxEur: 0,
+      midEur: 0,
+      excluded: true
+    };
+  }
+  if (row.id === 'transport') {
+    const min = Math.round(AREX_ROUNDTRIP_EUR + Math.max(0, row.minEur - AREX_ROUNDTRIP_EUR) * STAY_RATIO_8N);
+    const max = Math.round(AREX_ROUNDTRIP_EUR + Math.max(0, row.maxEur - AREX_ROUNDTRIP_EUR) * STAY_RATIO_8N);
+    return {
+      ...row,
+      shortNote: 'T-money 8 giorni e treno AREX A/R',
+      perPersonLabel: `${min}–${max} €`,
+      minEur: min,
+      maxEur: max,
+      midEur: Math.round((min + max) / 2)
+    };
+  }
+  const min = Math.round(row.minEur * STAY_RATIO_8N);
+  const max = Math.round(row.maxEur * STAY_RATIO_8N);
+  const shortNote =
+    row.id === 'nightlife'
+      ? 'Circa 8 serate tra Sinchon, Kondae e Hongdae'
+      : `${row.shortNote} (quota 8/17)`;
+  return {
+    ...row,
+    shortNote,
+    perPersonLabel: `${min}–${max} €`,
+    minEur: min,
+    maxEur: max,
+    midEur: Math.round((min + max) / 2)
+  };
 }
 
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]';
+const ESTIMATE_CHOICE = `min-h-11 min-w-11 rounded-[10px] px-2 text-[13px] font-semibold whitespace-nowrap aria-pressed:bg-[#52d9e6] aria-pressed:text-[#04242a] ${FOCUS_RING}`;
+const ESTIMATE_GROUP = 'flex max-w-full flex-wrap rounded-[12px] bg-[var(--ms-fill)] p-0.5';
 const HEADING_FONT: React.CSSProperties = { fontFamily: "'Outfit', system-ui, sans-serif" };
 
 function parseRange(raw: string): { min: number; max: number } {
@@ -177,6 +225,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
   const { homeDoc } = useSeoulHome();
 
   const [tab, setTab] = useState<SubTab>('estimates');
+  const { swipeProps, animClass, animKey } = useSwipeTabs(PREVENTIVO_TABS, tab, setTab);
   const defaultAccId = homeDoc.confirmedAccId ?? user?.accommodationPreference ?? 'acc_c';
   const [selectedAccId, setSelectedAccId] = useState<string>(defaultAccId);
   const [stayMode, setStayMode] = useState<'17n' | '8n'>(() => (user?.travelerId === 't1' ? '8n' : '17n'));
@@ -213,34 +262,48 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
     }).sort((a, b) => b.midEur - a.midEur);
   }, []);
 
-  const localTotals = useMemo(() => {
+  const activeRows = useMemo<ParsedBudgetRow[]>(() => {
+    const rows = stayMode === '8n' ? parsedRows.map(scaleRowFor8Nights) : parsedRows;
+    return [...rows].sort((a, b) => b.midEur - a.midEur);
+  }, [parsedRows, stayMode]);
+
+  const localTotals17 = useMemo(() => {
     const min = parsedRows.reduce((s, r) => s + r.minEur, 0);
     const max = parsedRows.reduce((s, r) => s + r.maxEur, 0);
-    const groupMin = parsedRows.reduce((s, r) => s + parseRange(r.groupLabel).min, 0);
-    const groupMax = parsedRows.reduce((s, r) => s + parseRange(r.groupLabel).max, 0);
-    return { min, max, groupMin, groupMax };
+    return { min, max };
   }, [parsedRows]);
 
+  const localTotals8 = useMemo(() => {
+    const rows8 = parsedRows.map(scaleRowFor8Nights);
+    const min = rows8.reduce((s, r) => s + r.minEur, 0);
+    const max = rows8.reduce((s, r) => s + r.maxEur, 0);
+    return { min, max };
+  }, [parsedRows]);
+
+  const activeLocalTotals = stayMode === '8n' ? localTotals8 : localTotals17;
   const rentForPerson = stayMode === '8n' ? selectedAcc.pietroCost8Nights : selectedAcc.other3Cost17Nights;
-  const totalMin17 = Math.round(selectedAcc.other3Cost17Nights + localTotals.min);
-  const totalMax17 = Math.round(selectedAcc.other3Cost17Nights + localTotals.max);
-  const totalGroupMin = Math.round(selectedAcc.totalEur17Nights + localTotals.groupMin);
-  const totalGroupMax = Math.round(selectedAcc.totalEur17Nights + localTotals.groupMax);
+  const totalMin = Math.round(rentForPerson + activeLocalTotals.min);
+  const totalMax = Math.round(rentForPerson + activeLocalTotals.max);
+  const totalGroupMin = Math.round(selectedAcc.totalEur17Nights + localTotals17.min * 3 + localTotals8.min);
+  const totalGroupMax = Math.round(selectedAcc.totalEur17Nights + localTotals17.max * 3 + localTotals8.max);
   const fmtInt = (n: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 }).format(Math.round(n));
 
-  // Segmenti del grafico di composizione (basati sui valori medi a persona)
+  // Segmenti del grafico di composizione (basati sui valori medi a persona per la durata selezionata)
   const segments = useMemo(() => {
-    const nightlifeMid = parsedRows.filter((r) => r.groupKey === 'nightlife').reduce((s, r) => s + r.midEur, 0);
-    const foodMid = parsedRows.filter((r) => r.groupKey === 'food').reduce((s, r) => s + r.midEur, 0);
-    const otherMid = parsedRows.filter((r) => r.groupKey === 'other').reduce((s, r) => s + r.midEur, 0);
+    const nightlifeMid = activeRows.filter((r) => r.groupKey === 'nightlife').reduce((s, r) => s + r.midEur, 0);
+    const foodMid = activeRows.filter((r) => r.groupKey === 'food').reduce((s, r) => s + r.midEur, 0);
+    const otherMid = activeRows.filter((r) => r.groupKey === 'other').reduce((s, r) => s + r.midEur, 0);
     const sum = Math.max(1, rentForPerson + nightlifeMid + foodMid + otherMid);
+    const rentPct = Math.round((rentForPerson / sum) * 100);
+    const nightPct = Math.round((nightlifeMid / sum) * 100);
+    const foodPct = Math.round((foodMid / sum) * 100);
     return [
-      { id: 'rent', label: `Casa ${selectedAcc.code}`, value: rentForPerson, pct: Math.round((rentForPerson / sum) * 100), color: '#52d9e6', targetRow: 'rent' },
-      { id: 'nightlife', label: 'Serate', value: nightlifeMid, pct: Math.round((nightlifeMid / sum) * 100), color: '#f472b6', targetRow: 'nightlife' },
-      { id: 'food', label: 'Cibo e spesa', value: foodMid, pct: Math.round((foodMid / sum) * 100), color: '#a78bfa', targetRow: 'food' },
-      { id: 'other', label: 'Spostamenti e visite', value: otherMid, pct: Math.max(1, 100 - Math.round((rentForPerson / sum) * 100) - Math.round((nightlifeMid / sum) * 100) - Math.round((foodMid / sum) * 100)), color: '#fbbf24', targetRow: 'transport' }
+      { id: 'rent', label: `Casa ${selectedAcc.code}`, value: rentForPerson, pct: rentPct, color: '#52d9e6', targetRow: 'rent' },
+      { id: 'nightlife', label: 'Serate', value: nightlifeMid, pct: nightPct, color: '#f472b6', targetRow: 'nightlife' },
+      { id: 'food', label: 'Cibo e spesa', value: foodMid, pct: foodPct, color: '#a78bfa', targetRow: 'food' },
+      { id: 'other', label: 'Spostamenti e visite', value: otherMid, pct: Math.max(1, 100 - rentPct - nightPct - foodPct), color: '#fbbf24', targetRow: 'transport' }
     ];
-  }, [parsedRows, rentForPerson, selectedAcc.code]);
+  }, [activeRows, rentForPerson, selectedAcc.code]);
 
   const numericAmount = useMemo(() => {
     const clean = amountInput.replace(/\./g, '').replace(',', '.').trim();
@@ -272,7 +335,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
   };
 
   return (
-    <div className="pb-6 selection:bg-[#52d9e6]/25 selection:text-white" data-testid="mobile-preventivo">
+    <div {...swipeProps} className="pb-6 selection:bg-[#52d9e6]/25 selection:text-white" data-testid="mobile-preventivo">
       {/* Sotto-schede piatte coerenti con il resto dell'app */}
       <div role="tablist" aria-label="Sezioni preventivo" className="ms-seg">
         <button
@@ -306,84 +369,46 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
 
       {/* ================= TAB 1: STIMA ================= */}
       {tab === 'estimates' && (
-        <div className="pt-5 space-y-6">
-          {/* Selettori rapidi: durata soggiorno + opzione casa (target >= 44px) */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div style={{ borderRadius: 12, background: 'var(--ms-fill)' }} className="inline-flex p-1">
-              <button
-                type="button"
-                onClick={() => setStayMode('17n')}
-                aria-pressed={stayMode === '17n'}
-                style={{ borderRadius: 9 }}
-                className={`min-h-11 px-3.5 text-[13.5px] font-semibold transition-colors ${FOCUS_RING} ${
-                  stayMode === '17n' ? 'bg-[#52d9e6] text-[#04242a]' : 'text-[#eaf0f6]/80'
-                }`}
-              >
+        <div key={animKey} className={`pt-3 space-y-4 ${animClass}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className={ESTIMATE_GROUP} role="group" aria-label="Durata del soggiorno">
+              <button type="button" className={ESTIMATE_CHOICE} aria-pressed={stayMode === '17n'} onClick={() => setStayMode('17n')}>
                 17 notti
               </button>
-              <button
-                type="button"
-                onClick={() => setStayMode('8n')}
-                aria-pressed={stayMode === '8n'}
-                style={{ borderRadius: 9 }}
-                className={`min-h-11 px-3.5 text-[13.5px] font-semibold transition-colors ${FOCUS_RING} ${
-                  stayMode === '8n' ? 'bg-[#52d9e6] text-[#04242a]' : 'text-[#eaf0f6]/80'
-                }`}
-              >
-                8 notti · Pietro
+              <button type="button" className={ESTIMATE_CHOICE} aria-pressed={stayMode === '8n'} onClick={() => setStayMode('8n')} aria-label="8 notti, Pietro">
+                8 notti
               </button>
             </div>
-
-            <div style={{ borderRadius: 12, background: 'var(--ms-fill)' }} className="inline-flex items-center gap-0.5 p-1" role="group" aria-label="Opzione alloggio">
-              {accommodations.map((acc) => {
-                const active = acc.id === selectedAcc.id;
-                return (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => setSelectedAccId(acc.id)}
-                    aria-pressed={active}
-                    aria-label={`Alloggio ${acc.code}: ${acc.district}`}
-                    style={{ borderRadius: 9 }}
-                    className={`min-h-11 min-w-11 px-2.5 text-[13.5px] font-semibold tabular-nums transition-colors ${FOCUS_RING} ${
-                      active ? 'bg-[#52d9e6] text-[#04242a]' : 'text-[#eaf0f6]/80'
-                    }`}
-                  >
-                    {acc.code}
-                  </button>
-                );
-              })}
+            <div className={ESTIMATE_GROUP} role="group" aria-label="Opzione alloggio">
+              {accommodations.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  className={ESTIMATE_CHOICE}
+                  aria-label={`Alloggio ${acc.code}: ${acc.district}`}
+                  aria-pressed={selectedAcc.id === acc.id}
+                  onClick={() => setSelectedAccId(acc.id)}
+                >
+                  {acc.code}
+                </button>
+              ))}
             </div>
           </div>
 
           {/* Cifra chiave immediata */}
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">
-              {stayMode === '17n' ? (
-                <>
-                  <p
-                    className="text-[36px] sm:text-[42px] font-medium leading-[0.98] tracking-[-0.03em] text-[#eaf0f6] tabular-nums whitespace-nowrap"
-                    style={HEADING_FONT}
-                  >
-                    {fmtInt(totalMin17)}–{fmtInt(totalMax17)} €
-                  </p>
-                  <p className="mt-2 text-[14px] text-[#97a5b9]">
-                    a testa con casa {selectedAcc.code} ({selectedAcc.district.split(' ')[0]}) · voli esclusi
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p
-                    className="text-[36px] sm:text-[42px] font-medium leading-[0.98] tracking-[-0.03em] text-[#eaf0f6] tabular-nums whitespace-nowrap"
-                    style={HEADING_FONT}
-                  >
-                    {formatAccommodationEur(selectedAcc.pietroCost8Nights)}
-                  </p>
-                  <p className="mt-2 text-[14px] text-[#97a5b9]">
-                    quota casa {selectedAcc.code} per 8 notti · più spese sul posto ({fmtInt(localTotals.min)}–{fmtInt(localTotals.max)} € su 17n)
-                  </p>
-                </>
-              )}
+              <p
+                className="text-[36px] sm:text-[42px] font-medium leading-[0.98] tracking-[-0.03em] text-[#eaf0f6] tabular-nums whitespace-nowrap"
+                style={HEADING_FONT}
+              >
+                {fmtInt(totalMin)}–{fmtInt(totalMax)} €
+              </p>
+              <p className="mt-2 text-[14px] leading-[1.35] min-h-[2.7em] text-[#97a5b9]">
+                {stayMode === '17n'
+                  ? `a testa con casa ${selectedAcc.code} (${selectedAcc.district.split(' ')[0]}) · voli esclusi`
+                  : `stima Pietro con casa ${selectedAcc.code} (8/17) · voli esclusi`}
+              </p>
             </div>
             <div className="text-right shrink-0 pb-0.5">
               <span className="block text-[15px] font-semibold text-[#eaf0f6] tabular-nums whitespace-nowrap" style={HEADING_FONT}>
@@ -487,7 +512,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
                     <div className="overflow-hidden">
                       <div className="pb-4 pl-4.5 space-y-2">
                         <p className="text-[13px] text-[#97a5b9]">
-                          Confronto 17 notti Enko Stay (tocca per cambiare opzione):
+                          Confronto per 17 notti
                         </p>
                         <div className="divide-y divide-[rgba(234,240,246,0.08)]">
                           {accommodations.map((acc) => {
@@ -521,11 +546,11 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
               );
             })()}
 
-            {/* Le 6 voci sul posto dal PDF */}
-            {parsedRows.map((row) => {
+            {/* Le 6 voci sul posto dal PDF (aggiornate per 17 notti o 8 notti Pietro) */}
+            {activeRows.map((row) => {
               const isOpen = openRowId === row.id;
               return (
-                <div key={row.id} className="border-b border-[rgba(234,240,246,0.11)]">
+                <div key={row.id} className={`border-b border-[rgba(234,240,246,0.11)] ${row.excluded ? 'opacity-55' : ''}`}>
                   <button
                     type="button"
                     onClick={() => setOpenRowId(isOpen ? null : row.id)}
@@ -546,7 +571,10 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
                       </span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
-                      <span className="text-[17px] font-medium text-[#eaf0f6] tabular-nums" style={HEADING_FONT}>
+                      <span
+                        className={`text-[17px] font-medium tabular-nums ${row.excluded ? 'text-[#97a5b9]' : 'text-[#eaf0f6]'}`}
+                        style={HEADING_FONT}
+                      >
                         {row.perPersonLabel}
                       </span>
                       <ChevronDown
@@ -565,6 +593,11 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
                     <div className="overflow-hidden">
                       <div className="pb-4 pl-4.5 space-y-2.5 text-[14px] leading-relaxed text-[#c3cfdd]">
                         <p>{row.detail}</p>
+                        {stayMode === '8n' && !row.excluded && (
+                          <p className="text-[13px] text-[#52d9e6]">
+                            Valore scalato su 8 notti (base 17 notti: {parsedRows.find((r) => r.id === row.id)?.perPersonLabel}).
+                          </p>
+                        )}
                         <p className="text-[13px] text-[#97a5b9] tabular-nums">
                           Totale gruppo (4 persone): <strong className="text-[#eaf0f6] font-semibold">{row.groupLabel}</strong>
                         </p>
@@ -593,7 +626,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
 
       {/* ================= TAB 2: CONVERTITORE ================= */}
       {tab === 'converter' && (
-        <div className="pt-5 space-y-5">
+        <div key={animKey} className={`pt-5 space-y-5 ${animClass}`}>
           {/* Scelta valuta di partenza */}
           <div style={{ borderRadius: 12, background: 'var(--ms-fill)' }} className="grid grid-cols-3 gap-1 p-1" role="group" aria-label="Valuta di partenza">
             {(
@@ -629,7 +662,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
               onChange={(e) => setAmountInput(e.target.value)}
               placeholder="0"
               aria-label={`Importo in ${fromCur}`}
-              style={{ ...HEADING_FONT, background: 'transparent' }}
+              style={{ ...HEADING_FONT, background: 'transparent', borderBottom: 'none' }}
               className="w-full min-w-0 text-[40px] font-medium leading-none tracking-[-0.02em] text-[#eaf0f6] caret-[#52d9e6] tabular-nums outline-none placeholder:text-[#97a5b9]/40"
             />
             {amountInput && (
@@ -647,15 +680,15 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
             </span>
           </div>
 
-          {/* Tagli rapidi da strada */}
-          <div className="flex flex-wrap gap-2">
+          {/* Tagli rapidi da strada (sempre su una sola riga, nessuno slittamento tra valute) */}
+          <div className="grid grid-cols-4 gap-1.5">
             {QUICK_AMOUNTS[fromCur].map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => setAmountInput(String(preset))}
                 style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
-                className={`min-h-11 px-3.5 active:scale-[0.97] text-[13.5px] font-medium text-[#eaf0f6] tabular-nums transition-transform ${FOCUS_RING}`}
+                className={`min-h-11 px-1.5 active:scale-[0.97] text-[13px] font-medium text-[#eaf0f6] tabular-nums whitespace-nowrap transition-transform ${FOCUS_RING}`}
               >
                 {new Intl.NumberFormat('it-IT').format(preset)} {fromCur === 'KRW' ? '₩' : fromCur === 'EUR' ? '€' : '¥'}
               </button>
@@ -713,7 +746,7 @@ export const MobilePreventivo: React.FC<MobilePreventivoProps> = ({
 
       {/* ================= TAB 3: RISPARMIO ================= */}
       {tab === 'saver_tips' && (
-        <div className="pt-2">
+        <div key={animKey} className={`pt-2 ${animClass}`}>
           <div className="divide-y divide-[rgba(234,240,246,0.11)]">
             {SAVER_TIPS.map((tip) => {
               const isOpen = openTipId === tip.id;

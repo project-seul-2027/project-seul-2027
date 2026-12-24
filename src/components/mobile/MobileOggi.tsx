@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TravelReady } from './TravelReady';
 import HeroVideo from '../HeroVideo';
 import { TIMED_DAYS } from '../../utils/tripClock';
 import { launchState, splitDuration } from '../../utils/launchClock';
@@ -60,12 +61,26 @@ const clockIn = (ts: number, tz: string) =>
 const briefOf = (item: { summary?: string; activity: string }) =>
   item.summary ?? (item.activity.split(/(?<=[.!?])\s/)[0] ?? item.activity).slice(0, 90);
 
-function useTick(ms: number) {
-  const [, set] = useState(0);
+function LiveDuration({ target, onExpire }: { target: number; onExpire: () => void }) {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const id = window.setInterval(() => set((n) => n + 1), ms);
-    return () => window.clearInterval(id);
-  }, [ms]);
+    let timer: number | undefined;
+    const sync = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const current = Date.now();
+      setNow(current);
+      if (current >= target) onExpire();
+      else timer = window.setTimeout(sync, 1000 - current % 1000);
+    };
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [target, onExpire]);
+  return <BigDuration ms={Math.max(0, target - now)} />;
 }
 
 /** Durata grande: l'unità più grande domina, le altre sono più piccole ("114 giorni", poi "15 h") */
@@ -77,8 +92,9 @@ function BigDuration({ ms }: { ms: number }) {
     return <><span className="ms-cd-main"><span className="lead">{days}</span><span className="u">{days === 1 ? 'giorno' : 'giorni'}</span></span><span className="rest">{Number(hh)} h {mm} min {ss} s</span></>;
   }
   if (totalH > 0) {
-    return <><span className="ms-cd-main"><span className="lead">{totalH}</span><span className="u">ore</span></span><span className="rest">{mm} min {ss} s</span></>;
+    return <><span className="ms-cd-main"><span className="lead">{totalH}</span><span className="u">{totalH === 1 ? 'ora' : 'ore'}</span></span><span className="rest">{mm} min {ss} s</span></>;
   }
+  if (totalM === 0) return <span className="ms-cd-main"><span className="lead">{Number(ss)}</span><span className="u">{Number(ss) === 1 ? 'secondo' : 'secondi'}</span></span>;
   return <><span className="ms-cd-main"><span className="lead">{totalM}</span><span className="u">min</span></span><span className="rest">{ss} s</span></>;
 }
 
@@ -117,15 +133,15 @@ const WorldTimes: React.FC<{ now: number }> = ({ now }) => (
 );
 
 export const MobileOggi: React.FC<Props> = (p) => {
-  useTick(1000);
-  // Il conto scorre ogni secondo: TodayView aggiorna "now" solo ogni 20 secondi
+
+  const [, onExpire] = React.useReducer((value: number) => value + 1, 0);
   const liveNow = p.simulated ? p.now : Date.now();
   const L = !p.simulated && !p.after ? launchState(liveNow) : null;
 
   /* ---------------- Prima della partenza e durante i voli: video con gradiente ---------------- */
   if (L && L.kind !== 'trip') {
     const isCount = L.kind === 'countdown';
-    const ms = isCount ? Math.max(0, L.target - liveNow) : 0;
+
     const label = L.eyebrow.startsWith('Prossimo ritrovo')
       ? 'Al ritrovo a Malpensa T1 mancano'
       : L.eyebrow.startsWith('Verso Pechino')
@@ -146,8 +162,8 @@ export const MobileOggi: React.FC<Props> = (p) => {
           <p style={{ color: '#dbe5ef', fontSize: 14, paddingBottom: 10 }} data-testid="today-daycount">{cap(p.dateLine)}</p>
           <p style={{ color: 'var(--ms-text)' }}>{label}</p>
           {isCount && (
-            <p className="ms-cd" style={{ margin: '6px 0 10px' }} role="timer" aria-label={`${label} ${splitDuration(ms).days} giorni`}>
-              <BigDuration ms={ms} />
+            <p className="ms-cd" style={{ margin: '6px 0 10px' }} role="timer" aria-label={label}>
+              <LiveDuration key={L.target} target={L.target} onExpire={onExpire} />
             </p>
           )}
           <h2 className="ms-h2" data-testid="today-now" style={!isCount ? { fontSize: 40, lineHeight: 1.05, margin: '6px 0 0' } : undefined}>{title}</h2>
@@ -173,6 +189,7 @@ export const MobileOggi: React.FC<Props> = (p) => {
               ))}
             </section>
           )}
+          <TravelReady now={p.now} stopId={p.stop?.id} homeId={p.homeId} onRoute={p.onRoute} />
           <WorldTimes now={p.now} />
           <div className="ms-sec" style={{ paddingBottom: 0 }}>
             <button type="button" className="ms-link" onClick={p.onPreview} data-testid="preview-toggle">Anteprima del viaggio</button>
@@ -274,7 +291,8 @@ export const MobileOggi: React.FC<Props> = (p) => {
         </section>
       )}
 
-      <WorldTimes now={p.now} />
+      <TravelReady now={p.now} stopId={p.stop?.id} homeId={p.homeId} onRoute={p.onRoute} />
+          <WorldTimes now={p.now} />
       <div className="ms-sec" style={{ paddingBottom: 0 }}>
         <button type="button" className="ms-link" onClick={p.onPreview} data-testid="preview-toggle">Anteprima del viaggio</button>
       </div>

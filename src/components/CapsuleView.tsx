@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, ChevronDown, ChevronRight, Clock, Image as ImageIcon, Loader2, Lock, MessageCircle, RotateCcw, Send, Trash2, X } from 'lucide-react';
+import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Image as ImageIcon, Loader2, Lock, Maximize2, MessageCircle, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { useMediaQuery } from '../pwa';
 import { requestOpenPage } from '../pageAddress';
 import { isSlot } from '../types/expenses';
 import { compressImage } from '../services/galleryService';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import { addCapsuleComment, CAPSULE_COMMENT_MAX, CAPSULE_TEXT_MAX, friendlyCapsuleError, loadCapsuleImage, removeCapsule, removeCapsuleComment, saveCapsule, watchCapsule, watchCapsuleComments, type CapsuleComment, type CapsuleEntry } from '../services/capsuleService';
-import { CapsulePhotoViewer } from './CapsulePhotoViewer';
+import { CapsulePhotoViewer, type CapsuleViewerSlide } from './CapsulePhotoViewer';
 import { MILESTONES, WINDOW_MS, activeClosesAt, defaultMilestone, fireAt, stateOf, type CapsuleState, type Milestone } from '../utils/capsule';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
 
 const HEADING: React.CSSProperties = { fontFamily: 'Outfit, system-ui, sans-serif' };
 const MIN = 60_000;
@@ -162,6 +164,7 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
   const [comments, setComments] = useState<CapsuleComment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Milestone>(() => defaultMilestone(Date.now()));
+  const { swipeProps, animClass, animKey } = useSwipeTabs(MILESTONES, selected, setSelected);
 
   useEffect(() => watchCapsule(setEntries, setError), []);
   useEffect(() => watchCapsuleComments(setComments, setError), []);
@@ -185,31 +188,21 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
   const who = (uid: string) => members.find((m) => m.id === uid);
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5 pb-10 lg:max-w-none" data-testid="capsule">
+    <div {...swipeProps} className="mx-auto w-full max-w-2xl space-y-4 pb-8 lg:max-w-none" data-testid="capsule">
       <h1 className="sr-only" style={HEADING}>Capsula del tempo</h1>
-
-      <div className="flex items-center justify-end">
-        <button
-          type="button"
-          onClick={() => (onOpenRecap ? onOpenRecap() : requestOpenPage('recap'))}
-          data-keep-style
-          className="min-h-11 px-3.5 rounded-xl bg-[#101c29] hover:bg-[#152231] text-xs font-semibold text-[#52d9e6] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]"
-        >
-          Rileggi tutta la capsula
-          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      </div>
 
       <Timeline now={now} selected={selected} answeredByMe={answeredByMe} onPick={setSelected} />
 
       {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
 
-      {mine && !mine.skipped && (state === 'upcoming' || state === 'open') && user && (
+      <div key={animKey} className={`space-y-4 ${animClass}`}>
+
+      {mine && !mine.skipped && state === 'upcoming' && user && (
         <MyAnswer
           milestone={selected}
           uid={user.id}
           onError={setError}
-          hint={state === 'upcoming' ? 'Hai una risposta salvata prima dell’apertura: non doveva essere possibile. Cancellala e riscrivila quando si apre.' : 'È la tua risposta: puoi cancellarla finché il traguardo è aperto.'}
+          hint="Hai una risposta salvata prima dell’apertura: cancellala e riscrivila quando si apre."
         />
       )}
 
@@ -220,7 +213,7 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
       )}
 
       {state === 'open' && mine?.skipped && (
-        <section className="space-y-4 rounded-xl bg-[rgba(96,150,214,0.13)] px-5 py-6 text-center" data-testid="capsule-skipped">
+        <section className="space-y-4 max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-5 lg:rounded-xl lg:bg-[rgba(96,150,214,0.13)] lg:px-5 lg:py-6 text-center" data-testid="capsule-skipped">
           <p className="text-base font-semibold text-white" style={HEADING}>Oggi passi.</p>
           <p className="text-sm text-slate-300">Puoi ancora rispondere fino a {romeDay(activeClosesAt(selected, now))} alle {romeClock(activeClosesAt(selected, now))}.</p>
           <button
@@ -234,11 +227,24 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
       )}
 
       {revealed && (
-        <Feed milestone={selected} now={now} state={state} answers={answers} comments={comments} currentUserId={user?.id ?? ''} who={who} members={members} answerState={answerState} mine={mine} />
+        <Feed
+          key={selected}
+          milestone={selected}
+          now={now}
+          state={state}
+          answers={answers}
+          comments={comments}
+          currentUserId={user?.id ?? ''}
+          who={who}
+          members={members}
+          answerState={answerState}
+          mine={mine}
+          onError={setError}
+        />
       )}
 
       {state !== 'upcoming' && !revealed && (
-        <section className="space-y-3 rounded-xl bg-[rgba(96,150,214,0.13)] px-4 py-5" data-testid="capsule-locked">
+        <section className="space-y-3 max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-5 lg:rounded-xl lg:bg-[rgba(96,150,214,0.13)] lg:px-4 lg:py-5" data-testid="capsule-locked">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Lock className="h-4 w-4 text-[#52d9e6]" aria-hidden="true" /> Le risposte sono chiuse per ora
           </div>
@@ -248,6 +254,20 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
           <GroupStrip members={members} answered={answerState} />
         </section>
       )}
+      </div>
+
+      {/* Link discreto in fondo: non ruba mai spazio al traguardo attivo in cima */}
+      <div className="pt-3 border-t border-[rgba(234,240,246,0.11)] flex items-center justify-between gap-3">
+        <span className="text-[13px] text-[#97a5b9]">Archivio completo dei traguardi</span>
+        <button
+          type="button"
+          onClick={() => (onOpenRecap ? onOpenRecap() : requestOpenPage('recap'))}
+          className="min-h-11 px-1 text-[14px] font-semibold text-[#52d9e6] inline-flex items-center gap-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]"
+        >
+          Rileggi tutta la capsula
+          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 };
@@ -256,8 +276,8 @@ export const CapsuleView: React.FC<{ onOpenRecap?: () => void }> = ({ onOpenReca
 const UpcomingStage: React.FC<{ milestone: Milestone; now: number; members: { id: string; name: string; avatar?: string }[]; answerState: Map<string, 'done' | 'skipped'> }> = ({ milestone, now, members, answerState }) => {
   const left = countdown(fireAt(milestone) - now);
   return (
-    <section className="overflow-hidden rounded-xl bg-[rgba(96,150,214,0.13)] px-5 py-6" data-testid={`capsule-${milestone}`}>
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#52d9e6]">{label(milestone)} alla partenza</p>
+    <section className="overflow-hidden max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-5 lg:rounded-xl lg:bg-[rgba(96,150,214,0.13)] lg:px-5 lg:py-6" data-testid={`capsule-${milestone}`}>
+      <p className="text-[13.5px] font-semibold text-[#52d9e6]">{label(milestone)} alla partenza</p>
       <div className="mt-4 flex items-center gap-5">
         <Ring fraction={1 - (fireAt(milestone) - now) / (30 * 24 * HOUR)}>
           <p className="text-[44px] font-semibold leading-none tabular-nums text-white" style={HEADING}>{left.big}</p>
@@ -345,7 +365,7 @@ const Composer: React.FC<{ milestone: Milestone; now: number; uid: string; trave
   };
 
   return (
-    <section className="space-y-4 rounded-xl bg-[rgba(96,150,214,0.13)] p-4" data-testid="capsule-composer">
+    <section className="space-y-4 max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-5 lg:rounded-xl lg:bg-[rgba(96,150,214,0.13)] lg:p-4" data-testid="capsule-composer">
       <div className="flex items-center justify-between gap-3">
         <p className="inline-flex items-center gap-2 text-xs font-semibold text-[#52d9e6]">
           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#52d9e6]" /> Aperta adesso
@@ -443,7 +463,12 @@ const Composer: React.FC<{ milestone: Milestone; now: number; uid: string; trave
 };
 
 /** Foto di una risposta nel feed: parte dalla miniatura, passa da sola alla foto nitida quando entra nello schermo, e si apre a schermo intero */
-const FeedPhoto: React.FC<{ entry: CapsuleEntry; name: string; onOpen: () => void }> = ({ entry, name, onOpen }) => {
+const FeedPhoto: React.FC<{ entry: CapsuleEntry; name: string; onOpen: () => void; overlayHeader?: React.ReactNode }> = ({
+  entry,
+  name,
+  onOpen,
+  overlayHeader
+}) => {
   const ref = useRef<HTMLButtonElement>(null);
   const [full, setFull] = useState('');
   useEffect(() => {
@@ -472,14 +497,28 @@ const FeedPhoto: React.FC<{ entry: CapsuleEntry; name: string; onOpen: () => voi
       type="button"
       onClick={onOpen}
       aria-label={`Apri la foto di ${name} a schermo intero`}
-      className="block w-full cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#52d9e6]"
+      className="group relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#52d9e6]"
     >
       <img src={full || entry.thumb} alt={`Foto di ${name}`} className="aspect-[4/5] w-full object-cover sm:aspect-[4/3]" loading="lazy" />
+      {overlayHeader && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/70 via-black/25 to-transparent"
+          />
+          <div className="pointer-events-none absolute inset-x-3.5 top-3.5 flex items-center justify-between gap-2 text-left">
+            {overlayHeader}
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/90 backdrop-blur-xs">
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </div>
+        </>
+      )}
     </button>
   );
 };
 
-/** Dopo la risposta (o a traguardo chiuso): le risposte in un feed, dalla più veloce */
+/** Dopo la risposta (o a traguardo chiuso): su mobile carosello a scorrimento rapido per partecipante; su desktop elenco completo */
 const Feed: React.FC<{
   milestone: Milestone;
   now: number;
@@ -491,15 +530,350 @@ const Feed: React.FC<{
   members: { id: string; name: string; avatar?: string }[];
   answerState: Map<string, 'done' | 'skipped'>;
   mine: CapsuleEntry | null;
-}> = ({ milestone, now, state, answers, comments, currentUserId, who, members, answerState, mine }) => {
-  const [viewing, setViewing] = useState<CapsuleEntry | null>(null);
+  onError: (m: string | null) => void;
+}> = ({ milestone, now, state, answers, comments, currentUserId, who, members, answerState, mine, onError }) => {
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [confirmDeleteMine, setConfirmDeleteMine] = useState(false);
+  const [deletingMine, setDeletingMine] = useState(false);
   const [openComments, setOpenComments] = useState<Set<string>>(new Set());
-  const sorted = [...answers].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  const deckRef = useRef<HTMLDivElement>(null);
+
+  const sorted = useMemo(
+    () => [...answers].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)),
+    [answers]
+  );
   const waiting = members.filter((m) => !answerState.has(m.id));
   const open = state === 'open';
+
+  const photoSlides = useMemo<CapsuleViewerSlide[]>(() => {
+    return sorted
+      .filter((e) => !!e.thumb)
+      .map((e) => {
+        const person = who(e.uid);
+        const author = person?.name ?? 'Partecipante';
+        const delta = (e.createdAt ?? fireAt(milestone)) - fireAt(milestone);
+        return {
+          id: e.id,
+          thumb: e.thumb,
+          alt: `Foto di ${author}`,
+          author,
+          avatar: person?.avatar,
+          timeLabel: `${e.createdAt ? romeClock(e.createdAt) : '--:--'} · ${afterOpen(delta)}`,
+          caption: e.text || undefined
+        };
+      });
+  }, [milestone, sorted, who]);
+
+  const openViewerFor = (entryId: string) => {
+    const idx = photoSlides.findIndex((s) => s.id === entryId);
+    if (idx >= 0) setViewerIndex(idx);
+  };
+
+  const scrollToSlide = (idx: number) => {
+    const clamped = Math.max(0, Math.min(sorted.length - 1, idx));
+    setActiveIdx(clamped);
+    const el = deckRef.current;
+    if (!el) return;
+    const child = el.children[clamped] as HTMLElement | undefined;
+    if (child) {
+      el.scrollTo({ left: child.offsetLeft, behavior: 'smooth' });
+    }
+  };
+
+  const handleDeckScroll = () => {
+    const el = deckRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const next = Math.round(el.scrollLeft / el.clientWidth);
+    const clamped = Math.max(0, Math.min(sorted.length - 1, next));
+    if (clamped !== activeIdx) setActiveIdx(clamped);
+  };
+
+  const deleteMyAnswer = async () => {
+    if (!currentUserId) return;
+    setDeletingMine(true);
+    onError(null);
+    try {
+      await removeCapsule(milestone, currentUserId);
+    } catch (err) {
+      onError(friendlyCapsuleError(err));
+    } finally {
+      setDeletingMine(false);
+      setConfirmDeleteMine(false);
+    }
+  };
+
+  const safeIdx = Math.min(activeIdx, Math.max(0, sorted.length - 1));
+
+  if (!isDesktop) {
+    return (
+      <section className="space-y-3 pt-1" data-testid="capsule-entries">
+        {viewerIndex !== null && photoSlides.length > 0 && (
+          <CapsulePhotoViewer
+            slides={photoSlides}
+            initialIndex={viewerIndex}
+            onClose={() => setViewerIndex(null)}
+          />
+        )}
+
+        {/* Intestazione compatta: stato traguardo + contatore scorrimento */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[13.5px] font-semibold text-[#52d9e6]">
+              {open ? 'Risposte del gruppo' : 'Traguardo chiuso'}
+            </span>
+            {sorted.length > 1 && (
+              <span className="text-[13px] text-[#97a5b9] tabular-nums">
+                · {safeIdx + 1} di {sorted.length}
+              </span>
+            )}
+          </div>
+          {open && (
+            <span className="shrink-0 text-[12.5px] font-medium text-[#97a5b9] tabular-nums">
+              {closesIn(milestone, now)}
+            </span>
+          )}
+        </div>
+
+        {/* Selettore rapido partecipanti estilo Storie: tocca una faccia per saltare subito al suo scatto */}
+        {(sorted.length > 0 || waiting.length > 0) && (
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5 -mx-1 px-1" role="tablist" aria-label="Partecipanti">
+            {sorted.map((e, i) => {
+              const person = who(e.uid);
+              const firstName = (e.uid === currentUserId ? 'Tu' : person?.name?.split(/\s+/)[0]) || 'Amico';
+              const selectedSlide = i === safeIdx;
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedSlide}
+                  onClick={() => scrollToSlide(i)}
+                  data-keep-style
+                  style={{
+                    borderRadius: 999,
+                    background: selectedSlide ? 'rgba(82, 217, 230, 0.16)' : 'var(--ms-fill)',
+                    boxShadow: selectedSlide ? 'inset 0 0 0 1.5px #52d9e6' : 'none'
+                  }}
+                  className="min-h-10 pl-1.5 pr-3 py-1 inline-flex items-center gap-2 shrink-0 transition-all active:scale-[0.97]"
+                >
+                  <Avatar src={person?.avatar} name={person?.name ?? firstName} size={28} state={selectedSlide ? 'done' : 'plain'} />
+                  <span className={`text-[13.5px] whitespace-nowrap ${selectedSlide ? 'font-semibold text-[#eaf0f6]' : 'font-medium text-[#c3cfdd]'}`}>
+                    {firstName}
+                  </span>
+                </button>
+              );
+            })}
+            {open &&
+              waiting.map((m) => (
+                <span
+                  key={m.id}
+                  title={`${m.name} non ha ancora risposto`}
+                  className="min-h-10 pl-1.5 pr-2.5 py-1 inline-flex items-center gap-1.5 shrink-0 opacity-45 select-none"
+                >
+                  <Avatar src={m.avatar} name={m.name} size={26} state="pending" />
+                  <span className="text-[12.5px] text-[#97a5b9] whitespace-nowrap">{m.name.split(/\s+/)[0]}</span>
+                </span>
+              ))}
+          </div>
+        )}
+
+        {/* Barre di avanzamento stile storie quando ci sono più risposte */}
+        {sorted.length > 1 && (
+          <div className="flex gap-1.5" aria-hidden="true">
+            {sorted.map((e, i) => (
+              <button
+                key={e.id}
+                type="button"
+                tabIndex={-1}
+                onClick={() => scrollToSlide(i)}
+                className="h-[3px] flex-1 rounded-full transition-colors duration-200"
+                style={{ backgroundColor: i === safeIdx ? '#52d9e6' : 'rgba(234,240,246,0.16)' }}
+              />
+            ))}
+          </div>
+        )}
+
+        {sorted.length === 0 && (
+          <p className="py-6 text-center text-[14px] text-[#97a5b9]">Nessuna risposta per questo traguardo.</p>
+        )}
+
+        {/* Carosello orizzontale fluido a scatto (swipe col pollice o frecce laterali) */}
+        {sorted.length > 0 && (
+          <div className="relative">
+            <div
+              ref={deckRef}
+              onScroll={handleDeckScroll}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory scrollbar-none -mx-5 px-5"
+            >
+              {sorted.map((e, i) => {
+                const person = who(e.uid);
+                const authorName = person?.name ?? 'Partecipante';
+                const delta = (e.createdAt ?? fireAt(milestone)) - fireAt(milestone);
+                const fast = delta >= 0 && delta < 10 * MIN;
+                const isMine = e.uid === currentUserId;
+                const entryComments = comments.filter((c) => c.capsuleId === e.id);
+
+                const authorOverlay = (
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar src={person?.avatar} name={authorName} size={34} state="done" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[14px] font-semibold text-white drop-shadow-xs">
+                          {isMine ? `${authorName.split(/\s+/)[0]} (tu)` : authorName}
+                        </span>
+                        {fast && (
+                          <span
+                            data-keep-style
+                            className="shrink-0 rounded-md bg-[#52d9e6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#04242a]"
+                          >
+                            Lampo
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-white/80 drop-shadow-xs">
+                        {e.createdAt ? romeClock(e.createdAt) : '--:--'} · {afterOpen(delta)}
+                      </p>
+                    </div>
+                  </div>
+                );
+
+                return (
+                  <article
+                    key={e.id}
+                    data-rank={i + 1}
+                    className="w-full shrink-0 snap-center space-y-2.5"
+                  >
+                    {e.thumb ? (
+                      <div
+                        data-keep-style
+                        className="relative overflow-hidden rounded-2xl bg-[#0d1722] border border-white/10"
+                      >
+                        <FeedPhoto
+                          entry={e}
+                          name={authorName}
+                          onOpen={() => openViewerFor(e.id)}
+                          overlayHeader={authorOverlay}
+                        />
+                        {sorted.length > 1 && i > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => scrollToSlide(i - 1)}
+                            aria-label="Partecipante precedente"
+                            data-keep-style
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 text-white/90 backdrop-blur-xs border border-white/15 flex items-center justify-center active:scale-95 transition-transform"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                        )}
+                        {sorted.length > 1 && i < sorted.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={() => scrollToSlide(i + 1)}
+                            aria-label="Partecipante successivo"
+                            data-keep-style
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 text-white/90 backdrop-blur-xs border border-white/15 flex items-center justify-center active:scale-95 transition-transform"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        data-keep-style
+                        className="relative min-h-[280px] rounded-2xl border border-[rgba(234,240,246,0.14)] bg-[rgba(96,150,214,0.09)] p-5 flex flex-col justify-between"
+                      >
+                        {authorOverlay}
+                        <p className="my-auto py-6 text-[22px] font-medium leading-snug text-[#eaf0f6]" style={HEADING}>
+                          “{e.text}”
+                        </p>
+                        <span className="text-[12px] text-[#97a5b9]">Solo testo</span>
+                      </div>
+                    )}
+
+                    {e.thumb && e.text && (
+                      <p className="text-[15px] leading-relaxed text-[#eaf0f6] px-0.5">{e.text}</p>
+                    )}
+
+                    {/* Barra azioni sotto lo scatto: commenti + eventuale "Rifai" sulla propria risposta aperta */}
+                    {isMine && open && (
+                      <div className="flex items-center justify-between gap-2 pt-1" data-testid="capsule-mine">
+                        <span className="text-[12.5px] text-[#97a5b9]">È la tua risposta</span>
+                        {confirmDeleteMine ? (
+                          <span className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void deleteMyAnswer()}
+                              disabled={deletingMine}
+                              style={{ borderRadius: 10 }}
+                              className="min-h-9 px-3 bg-rose-200 text-[12.5px] font-semibold text-[#2a0a0a] disabled:opacity-50"
+                            >
+                              Sì, cancella
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMine(false)}
+                              className="min-h-9 px-2.5 text-[12.5px] text-[#97a5b9]"
+                            >
+                              Annulla
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMine(true)}
+                            style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                            className="min-h-9 px-3 text-[12.5px] font-semibold text-[#fca5a5]"
+                          >
+                            Cancella e rifai
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <CapsuleComments
+                      entry={e}
+                      comments={entryComments}
+                      currentUserId={currentUserId}
+                      who={who}
+                      expanded={openComments.has(e.id)}
+                      onToggle={() =>
+                        setOpenComments((cur) => {
+                          const next = new Set(cur);
+                          if (next.has(e.id)) next.delete(e.id);
+                          else next.add(e.id);
+                          return next;
+                        })
+                      }
+                    />
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-4" data-testid="capsule-entries">
-      {viewing && <CapsulePhotoViewer id={viewing.id} thumb={viewing.thumb} alt={`Foto di ${who(viewing.uid)?.name ?? 'un partecipante'}`} onClose={() => setViewing(null)} />}
+      {viewerIndex !== null && photoSlides.length > 0 && (
+        <CapsulePhotoViewer
+          slides={photoSlides}
+          initialIndex={viewerIndex}
+          onClose={() => setViewerIndex(null)}
+        />
+      )}
+      {mine && !mine.skipped && open && currentUserId && (
+        <MyAnswer
+          milestone={milestone}
+          uid={currentUserId}
+          onError={onError}
+          hint="È la tua risposta: puoi cancellarla finché il traguardo è aperto."
+        />
+      )}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#52d9e6]">{open ? 'Risposte del gruppo' : 'Traguardo chiuso'}</p>
@@ -538,7 +912,7 @@ const Feed: React.FC<{
                     </div>
                     {fast && <span className="shrink-0 rounded-md bg-[#52d9e6] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#04242a]">Lampo</span>}
                   </div>
-                  {e.thumb && <FeedPhoto entry={e} name={person?.name ?? 'un partecipante'} onOpen={() => setViewing(e)} />}
+                  {e.thumb && <FeedPhoto entry={e} name={person?.name ?? 'un partecipante'} onOpen={() => openViewerFor(e.id)} />}
                   {e.text && (
                     <p className={`px-4 pb-5 pt-3 leading-relaxed text-slate-100 ${e.thumb ? 'text-sm' : 'text-xl font-medium text-white'}`} style={e.thumb ? undefined : HEADING}>{e.text}</p>
                   )}

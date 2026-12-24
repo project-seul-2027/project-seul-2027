@@ -1,3 +1,4 @@
+import { isNativeApp } from './native/platform';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -14,6 +15,7 @@ import { ItineraryView } from './components/ItineraryView';
 import { DesktopItinerary } from './components/desktop/DesktopItinerary';
 import { InteractiveMap } from './components/InteractiveMap';
 import { WalkMiniPanel } from './map/WalkMiniPanel';
+import { feedback, useWalkNotice } from './native/tripActions';
 import type { WalkState } from './map/WalkPanel';
 import { AccommodationsView } from './components/AccommodationsView';
 import { FlightsAndLayoverView } from './components/FlightsAndLayoverView';
@@ -56,6 +58,9 @@ import { TripCardView } from './components/TripCardView';
 import { CapsuleView } from './components/CapsuleView';
 import { TripRecapView } from './components/TripRecapView';
 import { BookingsPanel } from './components/group/BookingsPanel';
+import { FeedbackView } from './components/FeedbackView';
+import { useFeedback } from './services/feedbackService';
+import { isSlot } from './types/expenses';
 import { requestIntent } from './utils/quickIntent';
 import { 
   Sparkles, Download, Home, Users, ChevronDown, CheckCircle, LogOut, Loader2, UserCog, CloudSun, Camera,
@@ -67,6 +72,13 @@ import {
  */
 export default function App() {
   const { status } = useAuth();
+  useEffect(() => {
+    if (status === 'loading') return;
+    const frame = requestAnimationFrame(() => {
+      (window as Window & { __hideSplash?: (authReady: boolean) => void }).__hideSplash?.(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [status]);
   // Login richiesto: ricorda la pagina del link, così si riapre dopo l'accesso
   useEffect(() => {
     if (status === 'signedOut') {
@@ -88,7 +100,7 @@ export default function App() {
   return <TripPortal />;
 }
 
-type Tab = 'cover' | 'today' | 'scheda' | 'capsula' | 'recap' | 'wallet' | 'show' | 'places' | 'sos' | 'itinerary' | 'accommodations' | 'map' | 'weather' | 'gallery' | 'packing' | 'bookings' | 'expenses' | 'flights' | 'budget' | 'guide' | 'pdf' | 'group' | 'changelog';
+type Tab = 'cover' | 'today' | 'scheda' | 'capsula' | 'recap' | 'wallet' | 'show' | 'places' | 'sos' | 'itinerary' | 'accommodations' | 'map' | 'weather' | 'gallery' | 'packing' | 'bookings' | 'expenses' | 'flights' | 'budget' | 'guide' | 'pdf' | 'group' | 'feedback' | 'changelog';
 
 /** Tipo di animazione d'ingresso della pagina (vedi index.css, classi page-anim-*). */
 type PageAnimKind = 'none' | 'rise' | 'slide-left' | 'slide-right' | 'fade';
@@ -116,15 +128,21 @@ function pageTransition(from: Tab, to: Tab, desktop: boolean): PageAnimKind {
   return 'fade';
 }
 
-const ALL_TABS: Tab[] = ['today', 'scheda', 'capsula', 'recap', 'wallet', 'show', 'places', 'sos', 'itinerary', 'accommodations', 'map', 'weather', 'gallery', 'packing', 'bookings', 'expenses', 'flights', 'budget', 'guide', 'pdf', 'group', 'changelog'];
+const ALL_TABS: Tab[] = ['today', 'scheda', 'capsula', 'recap', 'wallet', 'show', 'places', 'sos', 'itinerary', 'accommodations', 'map', 'weather', 'gallery', 'packing', 'bookings', 'expenses', 'flights', 'budget', 'guide', 'pdf', 'group', 'feedback', 'changelog'];
 
 /** Desktop may open a page from its URL. Mobile cold launches always start at Oggi. */
 function initialTab(): Tab {
   if (typeof window === 'undefined') return 'itinerary';
   const isPhone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023.98px)').matches;
   const urlPage = pageFromUrl(window.location.search);
-  // Sul telefono si parte da Oggi, tranne toccando la notifica della capsula del tempo: apre subito la capsula
-  const fromUrl = isPhone ? (urlPage === 'capsula' ? urlPage : null) : urlPage;
+  const widgetPage = new URLSearchParams(window.location.search).get('widget');
+  if (widgetPage === 'home') {
+    sessionStorage.setItem('ready-widget-home', '1');
+    return 'today';
+  }
+  if (widgetPage && ['today', 'itinerary', 'recap', 'map', 'wallet', 'group', 'weather', 'sos', 'places', 'show', 'flights'].includes(widgetPage)) return widgetPage as Tab;
+  // Sul telefono si parte da Oggi, tranne toccando una notifica della capsula o dei feedback: apre subito quella pagina
+  const fromUrl = isPhone ? (urlPage === 'capsula' || urlPage === 'feedback' ? urlPage : null) : urlPage;
   if (fromUrl && (ALL_TABS as string[]).includes(fromUrl)) return fromUrl as Tab;
   // La condivisione dal telefono deve aprire Luoghi anche se era stata ricordata un'altra pagina
   const sp = new URLSearchParams(window.location.search);
@@ -153,6 +171,11 @@ function inTripWindow(): boolean {
   return t >= Date.parse('2027-02-28T00:00:00+01:00') && t <= Date.parse('2027-03-21T00:00:00+01:00');
 }
 
+function FeedbackLiveWatcher({ travelerId, uid }: { travelerId?: string; uid: string }) {
+  useFeedback(isSlot(travelerId) ? travelerId : null, uid);
+  return null;
+}
+
 function TripPortal() {
   const { url: pdfUrl } = useItineraryPdf();
   useItineraryOverrideSync();
@@ -162,9 +185,12 @@ function TripPortal() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const heroAnim = useHeroAnimation();
+  const [saver,setSaver]=useState(()=>{try{return localStorage.getItem('seul:saver')==='1'}catch{return false}});
+  const tabScroll=useRef(new globalThis.Map<Tab,number>());
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [mapVisited, setMapVisited] = useState(activeTab === 'map');
   const [activeWalk, setActiveWalk] = useState<WalkState | null>(null);
+  useWalkNotice(activeWalk);
   if (activeTab === 'map' && !mapVisited) setMapVisited(true);
   // Indirizzo statico: la URL segue la pagina aperta (solo desktop nel browser)
   useEffect(() => { writePageToUrl(activeTab); }, [activeTab]);
@@ -193,6 +219,10 @@ function TripPortal() {
     if (id && (ALL_TABS as string[]).includes(id)) {
       setIsMoreOpen(false);
       setIsActionsOpen(false);
+      if(id==='map' && isNativeApp()){
+        const destination=sessionStorage.getItem('widget-route');
+        if(destination){sessionStorage.removeItem('widget-route');handleRouteFromToday(destination);return;}
+      }
       setActiveTab(id as Tab);
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -207,7 +237,10 @@ function TripPortal() {
         /* indirizzo non valido: si ignora */
       }
     };
-    const onApp = (e: Event) => openPageRef.current((e as CustomEvent<string>).detail);
+    const onApp = (e: Event) => {
+      if (isNativeApp()) takeRememberedPage();
+      openPageRef.current((e as CustomEvent<string>).detail);
+    };
     navigator.serviceWorker?.addEventListener('message', onSw);
     window.addEventListener('seul:open-page', onApp);
     return () => {
@@ -235,7 +268,13 @@ function TripPortal() {
   };
 
   // Navigazione da telefono: cambia scheda e riparte dall'alto, come in un'app
-  const goToTab = (tab: Tab) => {
+  const goToTab = (tab: Tab, restore=false) => {
+    if(!isDesktop && activeTab!==tab) tabScroll.current.set(activeTab, window.scrollY);
+    if(restore && activeTab!==tab){
+      const offset=tabScroll.current.get(tab);
+      if(offset) requestAnimationFrame(()=>window.scrollTo({top:offset,behavior:'instant'}));
+    }
+    if (tab !== activeTab) feedback('select');
     setIsMoreOpen(false);
     setIsActionsOpen(false);
     setActiveTab(tab);
@@ -277,10 +316,18 @@ function TripPortal() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isMoreOpen, isInstallHelpOpen]);
+  const [bookingFocus,setBookingFocus]=useState<string | null>(null);
+  const [searchPin, setSearchPin] = useState<import('./data/tripData').MapLocation | null>(null);
   const [targetLocationId, setTargetLocationId] = useState<string | null>(null);
   const [targetDayFilter, setTargetDayFilter] = useState<number | null>(null);
   // Richiesta di percorso dalla scheda "Oggi": la mappa si apre già in modalità percorso
-  const [routeRequest, setRouteRequest] = useState<{ destinationId: string; nonce: number } | null>(null);
+  const [routeRequest, setRouteRequest] = useState<{ destinationId: string; nonce: number } | null>(() => {
+    if (!isNativeApp()) return null;
+    const destinationId=sessionStorage.getItem('widget-route');
+    if (!destinationId) return null;
+    sessionStorage.removeItem('widget-route');
+    return {destinationId,nonce:Date.now()};
+  });
   // Giorno dell'itinerario da aprire (es. dal pulsante "Itinerario" della galleria)
   const [focusItineraryDay, setFocusItineraryDay] = useState<{ id: number; nonce: number } | null>(null);
 
@@ -651,7 +698,7 @@ function TripPortal() {
       )}
 
       {/* Main Content Area */}
-      <main ref={mainRef} className={`flex-1 max-w-7xl w-full mx-auto px-5 sm:px-8 py-5 sm:py-8 ${activeTab === 'today' ? 'lg:max-w-none lg:mx-0 lg:p-0' : 'page-skin lg:max-w-none lg:mx-0 lg:px-10 lg:pt-4 lg:pb-12'} ${['today','itinerary','map'].includes(activeTab) ? '' : 'ms-skin'} ${['group','expenses','gallery','places','wallet','sos','show','guide','pdf','budget','changelog','packing','bookings','scheda','capsula','recap'].includes(activeTab) ? 'desk-flat' : ''}`}>
+      <main ref={mainRef} className={`flex-1 max-w-7xl w-full mx-auto px-5 sm:px-8 py-5 sm:py-8 ${activeTab === 'today' ? 'lg:max-w-none lg:mx-0 lg:p-0' : 'page-skin lg:max-w-none lg:mx-0 lg:px-10 lg:pt-4 lg:pb-12'} ${['today','itinerary','map'].includes(activeTab) ? '' : 'ms-skin'} ${['group','feedback','expenses','gallery','places','wallet','sos','show','guide','pdf','budget','changelog','packing','bookings','scheda','capsula','recap'].includes(activeTab) ? 'desk-flat' : ''}`}>
         {/* Invito a installare l'app (solo telefono, finché non è installata o chiusa) */}
         {!isDesktop && !install.standalone && !installBannerHidden && !updateAvailable && !inTripWindow() && (install.canPrompt || install.needsIosInstructions) && (
           <div className="mb-5 flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r from-cyan-950/70 to-slate-900 border border-cyan-500/30 max-lg:fixed max-lg:inset-x-4 max-lg:bottom-[calc(96px+env(safe-area-inset-bottom))] max-lg:z-[60] max-lg:mb-0 max-lg:rounded-2xl max-lg:border-0 max-lg:bg-[#0f1c2b] max-lg:[background-image:none] max-lg:shadow-[0_10px_30px_rgba(0,0,0,0.45)]">
@@ -695,7 +742,8 @@ function TripPortal() {
               </div>
             </div>
 
-            <InteractiveMap
+            <InteractiveMap saver={!isDesktop && saver}
+              searchPin={searchPin} onPinHandled={() => setSearchPin(null)}
               visible={activeTab === 'map'}
               onWalkStateChange={setActiveWalk}
               selectedLocationId={targetLocationId}
@@ -712,7 +760,7 @@ function TripPortal() {
           <TodayView
             onRoute={handleRouteFromToday}
             onGoTo={(tab) => goToTab(tab)}
-            heroEnabled={heroAnim.enabled}
+            heroEnabled={heroAnim.enabled && (isDesktop || !saver)}
             onToggleHero={heroAnim.toggle}
           />
         )}
@@ -728,7 +776,7 @@ function TripPortal() {
         {activeTab === 'recap' && <TripRecapView onGoTo={(tab) => goToTab(tab)} />}
         {activeTab === 'wallet' && <WalletView />}
         {activeTab === 'bookings' && (
-          <BookingsPanel
+          <BookingsPanel focusId={bookingFocus} onFocused={()=>setBookingFocus(null)}
             onOpenDay={(dayId) => {
               setFocusItineraryDay({ id: dayId, nonce: Date.now() });
               goToTab('itinerary');
@@ -802,11 +850,14 @@ function TripPortal() {
 
         {activeTab === 'group' && <GroupView onRoute={handleRouteFromToday} onShowMap={() => goToTab('map')} />}
 
+        {activeTab === 'feedback' && <FeedbackView />}
+
         {activeTab === 'changelog' && <ChangelogView />}
         </div>
         {!isDesktop && activeWalk && activeTab !== 'map' && <div aria-hidden="true" className="h-24" />}
       </main>
 
+      <FeedbackLiveWatcher travelerId={currentUser.travelerId} uid={currentUser.id} />
       <GoogleAuthModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
       {isNavEditorOpen && <NavEditor tabs={SECTIONS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, active: t.fg }))} current={nav.primaryIds} onSave={nav.save} onClose={() => setIsNavEditorOpen(false)} />}
 
@@ -922,7 +973,7 @@ function TripPortal() {
             activeTab={activeTab === 'cover' ? 'today' : activeTab}
             primary={nav.primaryIds as Exclude<Tab, 'cover'>[]}
             sheet={isActionsOpen ? 'actions' : isMoreOpen ? 'more' : 'none'}
-            onGo={(id) => goToTab(id)}
+            onGo={(id) => goToTab(id,true)}
             onToggleMore={() => {
               setIsActionsOpen(false);
               setIsMoreOpen((v) => !v);
@@ -932,8 +983,18 @@ function TripPortal() {
               setIsActionsOpen((v) => !v);
             }}
           />
-          <QuickActionsSheet open={isActionsOpen} onClose={() => setIsActionsOpen(false)} onAction={handleQuickAction} />
+          <QuickActionsSheet onGo={id=>{
+            if(id==='night'){goToTab('map'); requestIntent('night');}
+            else goToTab(id);
+          }} open={isActionsOpen} onClose={() => setIsActionsOpen(false)} onAction={handleQuickAction} />
           <MoreSheet
+            saver={saver} onSaver={()=>{
+              try{localStorage.setItem('seul:saver',saver?'0':'1')}catch{}
+              setSaver(!saver);
+            }}
+            onDay={id => { setFocusItineraryDay({ id, nonce: Date.now() }); goToTab('itinerary'); }}
+            onBooking={id=>{setBookingFocus(id);goToTab('bookings')}}
+            onLocate={loc => { setSearchPin(loc); setTargetDayFilter(null); goToTab('map'); }}
             open={isMoreOpen}
             activeTab={activeTab === 'cover' ? 'today' : activeTab}
             onClose={() => setIsMoreOpen(false)}

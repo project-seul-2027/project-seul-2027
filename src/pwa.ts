@@ -1,3 +1,4 @@
+import { isNativeApp } from './native/platform';
 import { useEffect, useState } from 'react';
 
 /**
@@ -33,7 +34,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function registerServiceWorker(): void {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  if (isNativeApp() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   // Register immediately: load may have already fired, or remain delayed by an asset.
   {
     // Percorso relativo: funziona anche su GitHub Pages (https://utente.github.io/nome-repo/)
@@ -48,6 +49,7 @@ export function registerServiceWorker(): void {
 }
 
 export function isStandalone(): boolean {
+  if (isNativeApp()) return true;
   if (typeof window === 'undefined') return false;
   return (
     window.matchMedia?.('(display-mode: standalone)').matches ||
@@ -125,7 +127,7 @@ export function useUpdateAvailable() {
   const [newVersion, setNewVersion] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!import.meta.env.PROD) return;
+    if (isNativeApp() || !import.meta.env.PROD) return;
     let cancelled = false;
     const check = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;

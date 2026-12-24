@@ -25,12 +25,13 @@ export const NotificationDiagnostics: React.FC = () => {
     try {
       const [nextReport, closedTest] = await Promise.all([inspectPushRegistration(user.id), inspectClosedAppPushTest()]);
       setReport(nextReport);
-      if (closedTest === 'received') setMessage('Prova riuscita: la notifica è arrivata mentre l’app era chiusa.');
+      if (closedTest === 'received') setMessage('Notifica ricevuta su questo dispositivo.');
+      else if (closedTest === 'manual') setMessage('Controlla se la notifica è comparsa sul telefono.');
       else if (closedTest === 'missing') {
-        setMessage('La prova non è arrivata entro 30 secondi. Rinnova il collegamento e riprova; se non basta, segui la reinstallazione completa qui sotto.');
+        setMessage('Conferma di ricezione assente. Rinnova il collegamento e riprova.');
         setShowFullReset(true);
       }
-      else if (closedTest === 'waiting') setMessage('Prova programmata: chiudi ora l’app e riaprila dopo almeno 20 secondi.');
+      else if (closedTest === 'waiting') setMessage('Torna alla Home e attendi la notifica.');
     } catch {
       setMessage('Non riesco a controllare questo dispositivo. Verifica la connessione e riprova.');
     } finally {
@@ -74,7 +75,7 @@ export const NotificationDiagnostics: React.FC = () => {
     setMessage(null);
     try {
       await scheduleClosedAppPushTest();
-      setMessage('Prova programmata fra 8 secondi. Chiudi ora l’app e riaprila dopo aver ricevuto la notifica.');
+      setMessage('Torna alla Home. La prova parte tra 8 secondi.');
     } catch {
       setMessage('La prova non è partita. Aggiorna la registrazione e riprova.');
     } finally {
@@ -97,12 +98,12 @@ export const NotificationDiagnostics: React.FC = () => {
             {busy === 'check' ? 'Controllo in corso' : report?.ready ? 'Questo telefono è pronto' : 'C’è qualcosa da sistemare'}
           </h3>
           <p className="mt-1 text-sm leading-relaxed text-slate-400">
-            Controlla l’intero percorso delle notifiche e prova la ricezione reale con l’app in background.
+            La prova arriva solo su questo dispositivo.
           </p>
         </div>
       </div>
 
-      <div className="divide-y divide-slate-800/80 border-y border-slate-800/80">
+      <div className="divide-y divide-white/10">
         {report?.items.map((item) => {
           const Icon = item.state === 'ok' ? CheckCircle2 : AlertCircle;
           return (
@@ -118,21 +119,21 @@ export const NotificationDiagnostics: React.FC = () => {
       </div>
 
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+        <button type="button" onClick={() => void test()} disabled={!report?.ready || busy !== null} className="disabled:order-1 min-h-[48px] rounded-xl bg-[#52d9e6] px-4 text-sm font-semibold text-[#04242a] disabled:bg-[#152231] disabled:text-slate-400">
+          <span className="flex items-center justify-center gap-2">
+            {busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Smartphone className="h-4 w-4" />}
+            Prova ad app chiusa
+          </span>
+        </button>
         {mainAction && (
-          <button type="button" onClick={() => void mainAction.action()} disabled={busy !== null} className="min-h-[48px] rounded-xl bg-[#52d9e6] px-4 text-sm font-semibold text-[#04242a] disabled:opacity-60">
+          <button type="button" onClick={() => void mainAction.action()} disabled={busy !== null} className={`min-h-[48px] rounded-xl px-4 text-sm font-semibold disabled:opacity-60 ${report?.ready ? 'bg-[#152231] text-white' : 'bg-[#52d9e6] text-[#04242a]'}`}>
             <span className="flex items-center justify-center gap-2">
               {busy === mainAction.kind ? <Loader2 className="h-4 w-4 animate-spin" /> : mainAction.kind === 'enable' ? <BellRing className="h-4 w-4" /> : <Wrench className="h-4 w-4" />}
               {mainAction.label}
             </span>
           </button>
         )}
-        <button type="button" onClick={() => void test()} disabled={!report?.ready || busy !== null} className="min-h-[48px] rounded-xl bg-[#152231] px-4 text-sm font-semibold text-slate-100 disabled:opacity-40">
-          <span className="flex items-center justify-center gap-2">
-            {busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Smartphone className="h-4 w-4" />}
-            Prova ad app chiusa
-          </span>
-        </button>
-        <button type="button" onClick={() => void refresh()} disabled={busy !== null} className="min-h-[44px] px-4 text-sm font-medium text-slate-400 disabled:opacity-50 sm:col-span-2">
+        <button type="button" onClick={() => void refresh()} disabled={busy !== null} className="order-2 min-h-[44px] px-4 text-sm font-medium text-slate-400 disabled:opacity-50 sm:col-span-2">
           <span className="flex items-center justify-center gap-2"><RefreshCw className="h-4 w-4" /> Controlla di nuovo</span>
         </button>
       </div>

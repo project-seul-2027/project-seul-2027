@@ -5,6 +5,9 @@ import {
 } from 'lucide-react';
 import { SECTIONS, SECTION_GROUPS, searchSections, sectionById, type SectionId, type SectionInfo } from './sections';
 import './mobile.css';
+import { PhaseActions, type TravelTarget } from './PhaseActions';
+import { TripSearch } from './TripSearch';
+import type { MapLocation } from '../../data/tripData';
 
 /* ------------------------------------------------------------------ */
 /* Fogli dal basso: focus intrappolato, Esc, tasto "indietro"          */
@@ -23,7 +26,7 @@ function useSheet(open: boolean, onClose: () => void, ref: React.RefObject<HTMLE
     if (!open) return;
     const opener = document.activeElement as HTMLElement | null;
     const box = ref.current;
-    box?.querySelector<HTMLElement>('[data-autofocus]')?.focus() ?? box?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    (box?.querySelector<HTMLElement>('[data-autofocus]') ?? box?.querySelector<HTMLElement>(FOCUSABLE))?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -164,7 +167,7 @@ const ACTIONS: { id: QuickAction; label: string; icon: React.ElementType; fg: st
   { id: 'wallet', label: 'Wallet', icon: WalletCards, fg: 'text-fam-money', tile: 'bg-fam-money/15' }
 ];
 
-export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; onAction: (a: QuickAction) => void }> = ({ open, onClose, onAction }) => {
+export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; onAction: (a: QuickAction) => void; onGo:(id:TravelTarget)=>void }> = ({ open, onClose, onAction, onGo }) => {
   const ref = useRef<HTMLElement>(null);
   useSheet(open, onClose, ref);
   if (!open) return null;
@@ -176,13 +179,14 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
         role="dialog"
         aria-modal="true"
         aria-labelledby="qa-title"
-        className="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] overflow-y-auto rounded-t-2xl bg-[#0a1119] shadow-[0_-6px_24px_rgba(0,0,0,0.4)] pb-[calc(5rem+env(safe-area-inset-bottom))] short:pb-[calc(4.5rem+env(safe-area-inset-bottom))] animate-sheet-up"
+        className="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] overflow-y-auto rounded-t-2xl bg-[#0a1119] border-t border-[rgba(234,240,246,0.14)] shadow-[0_-6px_24px_rgba(0,0,0,0.4)] pb-[calc(5.75rem+env(safe-area-inset-bottom))] short:pb-[calc(4.75rem+env(safe-area-inset-bottom))] animate-sheet-up"
       >
-        <div className="mx-auto max-w-xl px-4 pt-2.5 space-y-4 short:max-w-3xl short:space-y-2.5">
-          <div aria-hidden className="mx-auto h-1 w-10 rounded-full bg-slate-600" />
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 id="qa-title" className="font-[Outfit] text-[22px] font-medium text-[#eaf0f6]">Cosa vuoi fare?</h2>
-            <span className="text-[13px] text-[#97a5b9]">Foto apre la fotocamera</span>
+        <div className="mx-auto max-w-xl px-5 pt-3 space-y-4 short:max-w-3xl short:space-y-2.5">
+          <div aria-hidden className="mx-auto h-1 w-10 rounded-full bg-white/20" />
+          <PhaseActions onGo={onGo}/>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 id="qa-title" className="font-[Outfit] text-[22px] font-medium text-[#eaf0f6]">Azioni rapide</h2>
+
           </div>
           <div className="grid grid-cols-3 gap-2.5 short:grid-cols-6">
             {ACTIONS.map((a, i) => (
@@ -192,8 +196,8 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
                 data-autofocus={i === 0 ? true : undefined}
                 onClick={() => onAction(a.id)}
                 data-testid={`qa-${a.id}`}
-                className="motion-quick-item min-h-[96px] short:min-h-[76px] short:gap-1.5 rounded-xl bg-[#152231] active:bg-[#1c2d40] flex flex-col items-center justify-center gap-2.5 text-[14px] font-semibold text-[#eaf0f6] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
-                style={{ animationDelay: `${i * 28}ms` }}
+                style={{ background: 'var(--ms-fill)', animationDelay: `${i * 28}ms` }}
+                className="motion-quick-item min-h-[96px] short:min-h-[76px] short:gap-1.5 rounded-xl active:opacity-80 flex flex-col items-center justify-center gap-2.5 text-[14px] font-semibold text-[#eaf0f6] focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
               >
                 <span className={`w-11 h-11 rounded-xl flex items-center justify-center ${a.tile}`}>
                   <a.icon className={`w-[22px] h-[22px] ${a.fg}`} />
@@ -203,12 +207,13 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
             ))}
           </div>
           {/* Coordinamento ed emergenza: separati dalle azioni ordinarie e distinti tra loro */}
-          <div className="grid grid-cols-2 gap-2.5 short:pt-0">
+          <div className="grid grid-cols-2 gap-2.5 pt-1 short:pt-0">
             <button
               type="button"
               onClick={() => onAction('lost')}
               data-testid="qa-lost"
-              className="min-h-[52px] rounded-xl bg-[#152231] text-[#fca5a5] text-[15px] font-semibold flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
+              style={{ background: 'var(--ms-fill)' }}
+              className="min-h-[50px] rounded-xl text-[#fca5a5] text-[14.5px] font-semibold flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#52d9e6]"
             >
               <LifeBuoy className="w-[18px] h-[18px]" /> Ho perso il gruppo
             </button>
@@ -216,9 +221,9 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
               type="button"
               onClick={() => onAction('sos')}
               data-testid="qa-sos"
-              className="min-h-[52px] rounded-xl bg-[#dc2626] text-white text-[15px] font-semibold flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]"
+              className="min-h-[50px] rounded-xl bg-[rgba(248,113,113,0.14)] text-[#fca5a5] text-[14.5px] font-semibold flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]"
             >
-              <ShieldAlert className="w-[18px] h-[18px]" strokeWidth={2.4} /> SOS emergenza
+              <ShieldAlert className="w-[18px] h-[18px]" strokeWidth={2.2} /> SOS emergenza
             </button>
           </div>
         </div>
@@ -234,6 +239,11 @@ export const QuickActionsSheet: React.FC<{ open: boolean; onClose: () => void; o
 const GROUP_TONE: Record<string, string> = { Viaggio: 'ms-cy', Gruppo: 'ms-pk', Strumenti: 'ms-am', Preparazione: 'ms-vi' };
 
 interface MoreSheetProps {
+  saver: boolean;
+  onSaver: () => void;
+  onBooking: (id:string)=>void;
+  onLocate: (loc: MapLocation) => void;
+  onDay: (day: number) => void;
   open: boolean;
   activeTab: SectionId;
   onClose: () => void;
@@ -246,7 +256,7 @@ interface MoreSheetProps {
   extra?: React.ReactNode;
 }
 
-export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, onGo, onEditBar, onProfile, canInstall, onInstall, onSignOut, extra }) => {
+export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, onGo, saver, onSaver, onBooking, onLocate, onDay, onEditBar, onProfile, canInstall, onInstall, onSignOut, extra }) => {
   const ref = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   useSheet(open, onClose, ref);
@@ -297,17 +307,20 @@ export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, 
         <div className="overflow-y-auto overscroll-contain" style={{ padding: '0 20px' }}>
           <label className="ms-find">
             <Search aria-hidden />
-            <span className="sr-only">Cerca una sezione</span>
+            <span className="sr-only">Cerca nel viaggio</span>
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cerca: spese, metro, ambasciata…"
+              placeholder="Cerca nel viaggio"
               enterKeyHint="search"
               data-testid="more-search"
             />
             {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Cancella la ricerca" className="ms-ib" style={{ width: 32, height: 32, color: 'var(--ms-mute)' }}>
+              <button type="button" onClick={(event) => {
+                setQuery('');
+                event.currentTarget.closest('label')?.querySelector('input')?.focus();
+              }} aria-label="Cancella la ricerca" className="ms-ib" style={{ width: 44, height: 44, marginRight: -8, color: 'var(--ms-mute)' }}>
                 <X />
               </button>
             )}
@@ -315,17 +328,9 @@ export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, 
 
           {query.trim() ? (
             <section aria-live="polite" className="ms-grp">
-              <p className="ms-mute" style={{ fontSize: 14, fontFamily: 'inherit', fontWeight: 400 }}>
-                {results.length === 0 ? 'Nessun risultato' : `${results.length} ${results.length === 1 ? 'sezione' : 'sezioni'}`}
-              </p>
-              {results.length > 0 ? (
-                results.map(row)
-              ) : (
-                <p className="ms-mute" style={{ fontSize: 15, lineHeight: 1.5, padding: '12px 0' }} data-testid="more-empty">
-                  Nessuna sezione per «{query.trim()}». Prova con parole come <b style={{ color: 'var(--ms-text)' }}>metro</b>, <b style={{ color: 'var(--ms-text)' }}>soldi</b>,{' '}
-                  <b style={{ color: 'var(--ms-text)' }}>foto</b> o <b style={{ color: 'var(--ms-text)' }}>emergenza</b>.
-                </p>
-              )}
+              {results.map(row)}
+              <TripSearch query={query.trim()} hasSections={!!results.length} onLocate={onLocate}
+                onDay={onDay} onBookings={onBooking} />
             </section>
           ) : (
             <>
@@ -346,8 +351,12 @@ export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, 
             </>
           )}
 
-          <section className="ms-grp" style={{ paddingBottom: 16 }}>
-            <p className="ms-vi">Account</p>
+          {!query.trim() && <section className="ms-grp" style={{ paddingBottom: 16 }}>
+            <p className="ms-vi">Sul telefono</p>
+            <button type="button" className="ms-li text-left" role="switch" aria-checked={saver} onClick={onSaver}>
+              <div>Risparmio batteria<small className="ms-mute block text-[13px]">Ferma il video e limita i controlli GPS extra</small></div>
+              <span className={saver?'ms-cy':''}>{saver?'Sì':'No'}</span>
+            </button>
             <button type="button" onClick={onProfile} className="ms-li">
               Il mio profilo
               <span><ChevronRight aria-hidden /></span>
@@ -362,8 +371,8 @@ export const MoreSheet: React.FC<MoreSheetProps> = ({ open, activeTab, onClose, 
               Esci
               <span><ChevronRight aria-hidden /></span>
             </button>
-          </section>
-          {extra}
+          </section>}
+          {!query.trim() && extra}
         </div>
       </section>
     </div>

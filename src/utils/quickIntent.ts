@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
  * (fotocamera, nuova spesa, nuovo luogo, ritrovo, traduzione, "ho perso il gruppo").
  * L'intenzione resta in attesa finché la sezione non è montata, poi viene consumata una sola volta.
  */
-export type QuickIntent = 'expense' | 'photo' | 'place' | 'meetup' | 'lost' | 'translate';
+export type QuickIntent = 'expense' | 'photo' | 'place' | 'meetup' | 'lost' | 'translate' | 'night';
 
 const EVT = 'seul2027:intent';
 let pending: QuickIntent | null = null;

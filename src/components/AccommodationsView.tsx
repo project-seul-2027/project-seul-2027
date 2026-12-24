@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ACCOMMODATIONS, formatAccommodationEur, priceAccommodation } from '../data/tripData';
-import { accommodationPriceService, type PriceOverrides } from '../services/accommodationPriceService';
+import React, { useMemo, useState } from 'react';
+import { formatAccommodationEur } from '../data/tripData';
+import { accommodationPriceService } from '../services/accommodationPriceService';
 import { useAuth } from '../auth/AuthContext';
-import type { AccommodationId } from '../shared/travelerProfile';
+import { useAccommodationCatalog } from '../services/accommodationCatalog';
+import { AccommodationAdmin } from './AccommodationAdmin';
 import { useMediaQuery } from '../pwa';
 import { MobileAlloggi } from './mobile/MobileAlloggi';
 import { MobileAlloggioDetail } from './mobile/MobileAlloggioDetail';
@@ -73,47 +74,54 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
   const [isVoting, setIsVoting] = useState(false);
   const myVote = user?.accommodationPreference ?? null;
 
-  // Prezzi modificabili solo dal Partecipante 1 (le regole Firestore lo impongono lato server)
-  const [priceOverrides, setPriceOverrides] = useState<PriceOverrides>({});
+  const { available: accs, all, error: catalogError } = useAccommodationCatalog();
   const canEditPrice = user?.travelerId === 't1';
-  useEffect(
-    () => accommodationPriceService.watch(setPriceOverrides, (err) => console.warn('Prezzi alloggi non leggibili:', err)),
-    []
-  );
-  const accs = useMemo(
-    () => ACCOMMODATIONS.map((a) => (priceOverrides[a.id] != null ? priceAccommodation(a, priceOverrides[a.id]) : a)),
-    [priceOverrides]
+  const unavailable = all.filter((acc) => acc.status === 'unavailable');
+  const catalogControls = (
+    <>
+      {catalogError && <p role="status" className="mb-3 text-sm text-amber-200">{catalogError}</p>}
+      {canEditPrice && !catalogError && <AccommodationAdmin all={all} />}
+      {unavailable.length > 0 && (
+        <section className="mb-4 border-b border-white/10 pb-3 text-sm text-slate-300" aria-label="Alloggi indisponibili">
+          <h2 className="font-semibold text-white">Indisponibili</h2>
+          {unavailable.map((acc) => <p key={acc.id}>{acc.name}</p>)}
+        </section>
+      )}
+    </>
   );
 
-
+  const activeVote = accs.some((acc) => acc.id === myVote) ? myVote : null;
   const votersByAcc = useMemo(() => {
     const map: Record<string, { name: string; color: string }[]> = {};
     group.forEach((m) => {
-      if (!m.accommodationPreference) return;
+      if (!m.accommodationPreference || !accs.some((acc) => acc.id === m.accommodationPreference)) return;
       const slot = travelers.find((t) => t.id === m.travelerId);
       (map[m.accommodationPreference] ??= []).push({ name: m.displayName, color: slot?.color ?? '#38bdf8' });
     });
     return map;
-  }, [group, travelers]);
+  }, [accs, group, travelers]);
 
   const leading = [...accs].sort(
     (a, b) => (votersByAcc[b.id]?.length ?? 0) - (votersByAcc[a.id]?.length ?? 0)
   )[0];
-  const leadingVotes = votersByAcc[leading.id]?.length ?? 0;
+  const leadingVotes = leading ? votersByAcc[leading.id]?.length ?? 0 : 0;
   const totalVotes = Object.values(votersByAcc).reduce((n, v) => n + v.length, 0);
 
   // Clic sul proprio voto = ritiro
   const handleVote = async (accId: string) => {
+    if (!accs.some((acc) => acc.id === accId)) return;
     setVoteError(null);
     setIsVoting(true);
     try {
-      await voteAccommodation(myVote === accId ? null : (accId as AccommodationId));
+      await voteAccommodation(myVote === accId ? null : accId);
     } catch (err) {
       setVoteError((err as Error).message);
     } finally {
       setIsVoting(false);
     }
   };
+
+  if (!accs.length) return <>{catalogControls}<p className="py-4">Nessun alloggio disponibile.</p><SeoulHomeCard variant="full" /></>;
 
   if (isDesktop) {
     const sel = accs.find((a) => a.id === selectedAccId) || accs[0];
@@ -145,12 +153,13 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
     return (
       <div className="space-y-12 animate-in fade-in duration-200">
         <SeoulHomeCard variant="full" />
+        {catalogControls}
         <section className="max-w-3xl space-y-3">
           <p className="text-sm text-slate-400">
-            Enko Stay · 2-19 marzo 2027 · 17 notti · 4 persone all'inizio, Pietro riparte il 10 marzo
+            2–19 marzo 2027 · 17 notti · 4 persone all'inizio, Pietro riparte il 10 marzo
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Gli annunci mostrano un prezzo mensile, non il totale del soggiorno. I totali in euro sono quelli mostrati dal sito per le date scelte, commissione Enko inclusa. Nessun annuncio indica indirizzo preciso, numero di letti o metratura: le distanze a piedi sono quelle dichiarate dagli host, il resto va verificato su Naver Map.
+            Il confronto usa il totale in euro per le date del viaggio. Verifica condizioni, posizione e disponibilità nell’annuncio.
           </p>
           <p className="text-sm text-slate-400">
             {leadingVotes > 0 ? (
@@ -160,7 +169,7 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
             ) : (
               <>Nessun voto ancora espresso.</>
             )}{' '}
-            {myVote ? (
+            {activeVote ? (
               <>Hai votato l'alloggio {accs.find((a) => a.id === myVote)?.code}.</>
             ) : (
               <>Vota dalla tabella: il voto è visibile a tutto il gruppo.</>
@@ -228,7 +237,7 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          onViewOnMap(acc.id);
+                          if (acc.mapLocationId || !acc.imported) onViewOnMap(acc.mapLocationId ?? acc.id);
                         }}
                         className="text-sm text-cyan-300 hover:text-cyan-200 transition-colors"
                       >
@@ -250,7 +259,7 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
             <div className="min-w-0">
               <h2 className="text-2xl font-semibold text-white">{sel.code} · {sel.name.replace(/^Alloggio [A-D]:\s*/, '')}</h2>
               <p className="text-sm text-slate-400 mt-1">
-                Annuncio Enko: {sel.adTitle} · Quartiere: {sel.district}
+                Annuncio: {sel.adTitle} · Quartiere: {sel.district}
               </p>
               <p className="text-sm text-slate-300 leading-relaxed mt-3 max-w-2xl">{sel.typeDescription}</p>
             </div>
@@ -262,10 +271,11 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
                 rel="noopener noreferrer"
                 className="text-sm text-cyan-400 hover:text-cyan-300 underline-offset-2 hover:underline"
               >
-                Apri su Enko Stay
+                Apri annuncio
               </a>
               <button
-                onClick={() => onViewOnMap(sel.id)}
+                disabled={sel.imported && !sel.mapLocationId}
+                onClick={() => onViewOnMap(sel.mapLocationId ?? sel.id)}
                 className="px-4 py-2 rounded-md bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition-colors"
               >
                 Vedi sulla mappa
@@ -280,7 +290,7 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
               <PriceEditor key={sel.id} accId={sel.id} current={sel.totalEur17Nights} canEdit={canEditPrice} />
               <p className="text-sm text-slate-300">Pietro, 8 notti: <span className="text-white font-semibold">{formatAccommodationEur(sel.pietroCost8Nights)}</span></p>
               <p className="text-sm text-slate-300">Ognuno dei 3, 17 notti: <span className="text-white font-semibold">{formatAccommodationEur(sel.other3Cost17Nights)}</span></p>
-              <p className="text-xs text-slate-400">Canone mensile indicato: {sel.monthlyKrw.toLocaleString('it-IT')} ₩</p>
+              {!sel.imported && <p className="text-xs text-slate-400">Canone mensile indicato: {sel.monthlyKrw.toLocaleString('it-IT')} ₩</p>}
             </div>
             <div className="py-5 px-6 space-y-1.5">
               <p className="text-xs text-slate-400">Metro e stazioni a piedi</p>
@@ -391,17 +401,19 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
           setDetailId(null);
         }}
         onVote={() => handleVote(detailAcc.id)}
-        onMap={() => onViewOnMap(detailAcc.id)}
+        onMap={detailAcc.imported && !detailAcc.mapLocationId ? undefined : () => onViewOnMap(detailAcc.mapLocationId ?? detailAcc.id)}
       />
     );
   }
 
   return (
+    <>
+    {catalogControls}
     <MobileAlloggi
       accs={accs}
-      myVote={myVote}
+      myVote={activeVote}
       votersByAcc={votersByAcc}
-      leadingId={leadingVotes > 0 ? leading.id : null}
+      leadingId={leadingVotes > 0 ? leading?.id ?? null : null}
       voteError={voteError}
       busy={isVoting}
       returnedFromDetail={returnedFromDetail}
@@ -411,5 +423,6 @@ export const AccommodationsView: React.FC<AccommodationsViewProps> = ({ onViewOn
         setDetailId(id);
       }}
     />
+    </>
   );
 };

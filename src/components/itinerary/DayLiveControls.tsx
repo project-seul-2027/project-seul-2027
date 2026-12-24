@@ -39,8 +39,28 @@ export const StopStatusButton: React.FC<{
   status?: StopStatus;
   label: string;
   onCycle: () => void;
-}> = ({ status, label, onCycle }) => {
+  /** true se segnata automaticamente come fatta (1h dopo l'orario) */
+  isAuto?: boolean;
+  /** true se l'attività è attualmente in corso (< 60 min dall'orario) */
+  inProgress?: boolean;
+}> = ({ status, label, onCycle, isAuto = false, inProgress = false }) => {
   if (!status) {
+    if (inProgress) {
+      return (
+        <button
+          type="button"
+          onClick={onCycle}
+          aria-label={`"${label}" è in corso. Tocca per cambiare stato`}
+          title="Attività in corso — tocca per segnare fatta, saltata o spostata"
+          data-keep-style
+          className={`min-h-9 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors bg-[#52d9e6]/15 text-[#52d9e6] border border-[#52d9e6]/30 ${FOCUS_RING}`}
+          data-testid="stop-status-in-progress"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#52d9e6] animate-pulse" aria-hidden="true" />
+          <span>In corso</span>
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -60,8 +80,8 @@ export const StopStatusButton: React.FC<{
     <button
       type="button"
       onClick={onCycle}
-      aria-label={`Stato di "${label}": ${cfg.label}. Tocca per cambiare`}
-      title="Tocca per cambiare stato"
+      aria-label={`Stato di "${label}": ${cfg.label}${isAuto ? ' (automatica)' : ''}. Tocca per cambiare`}
+      title={isAuto ? 'Segnata fatta automaticamente (1h dopo l’orario). Tocca per cambiare' : 'Tocca per cambiare stato'}
       data-keep-style
       className={`min-h-9 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors ${cfg.pill} ${FOCUS_RING}`}
       data-testid={`stop-status-${status}`}

@@ -1,3 +1,4 @@
+import { isNativeApp } from '../native/platform';
 /**
  * Account e dati condivisi del gruppo su Firebase.
  *
@@ -14,6 +15,7 @@ import {
   deleteUser,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithCredential,
   signInWithRedirect,
   getRedirectResult,
   signOut as firebaseSignOut,
@@ -90,6 +92,13 @@ export const authApi = {
 
   /** Apre la finestra "Accedi con Google". */
   async signInWithGoogle(): Promise<void> {
+    if (isNativeApp()) {
+      const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      if (!result.credential?.idToken) throw new ApiError('native/no-credential', 'Google non ha restituito le credenziali. Riprova.');
+      await signInWithCredential(firebase().auth, GoogleAuthProvider.credential(result.credential.idToken, result.credential.accessToken));
+      return;
+    }
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
@@ -111,6 +120,7 @@ export const authApi = {
 
   /** Esito di un accesso con reindirizzamento (null se non ce n'è uno in corso). */
   async completeRedirectSignIn(): Promise<void> {
+    if (isNativeApp()) return;
     try {
       await getRedirectResult(firebase().auth);
     } catch (err) {
@@ -120,6 +130,10 @@ export const authApi = {
 
   async signOut(): Promise<void> {
     await firebaseSignOut(firebase().auth);
+    if (isNativeApp()) {
+      const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+      await FirebaseAuthentication.signOut();
+    }
   },
 
   /**

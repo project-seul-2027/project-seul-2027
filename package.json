@@ -6,14 +6,28 @@
   "scripts": {
     "predev": "node scripts/generate-changelog.mjs",
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "prebuild": "node scripts/generate-changelog.mjs",
+    "prebuild": "node scripts/generate-changelog.mjs && node scripts/generate-widget-data.mjs",
     "build": "vite build",
     "preview": "vite preview --port=3000",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "native:sync": "npm run build && cap sync android",
+    "native:android": "npm run native:sync && cap open android",
+    "test:native": "node --experimental-strip-types --test tests/tripWidget.test.mjs tests/androidUpdate.test.mjs",
+    "native:doctor": "node scripts/native-doctor.mjs",
+    "native:assets": "capacitor-assets generate --android --assetPath resources --iconBackgroundColor \"#0a1119\" --iconBackgroundColorDark \"#0a1119\" --splashBackgroundColor \"#0a1119\" --splashBackgroundColorDark \"#0a1119\"",
+    "android:apk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 -Task assembleDebug",
+    "android:signing": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 -Task signingReport",
+    "android:devices": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 -Task devices",
+    "test:changelog": "node --test tests/changelogVersions.test.mjs",
+    "test:widgets": "node scripts/generate-widget-data.mjs && node --test tests/scriptableWidgets.test.mjs"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
+    "@capacitor-firebase/authentication": "8.6.0",
+    "@capacitor-firebase/messaging": "8.6.0",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@tailwindcss/vite": "4.3.3",
     "@types/leaflet": "^1.9.22",
@@ -31,6 +45,8 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.3",
     "@types/node": "^22.14.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",

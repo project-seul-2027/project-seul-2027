@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -18,18 +20,20 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           # cronologia completa: serve a calcolare i numeri di versione del Changelog
           fetch-depth: 0
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: GITHUB_SHA="$(git rev-parse HEAD)" npm run build
         env:
           VITE_MAP_SEARCH_URL: ${{ vars.VITE_MAP_SEARCH_URL }}
       - uses: actions/upload-pages-artifact@v3
@@ -52,7 +56,7 @@ jobs:
   # (senza, questo passaggio non fa nulla). Per un commit senza avviso: scrivi [no-push] nel messaggio.
   notify:
     needs: deploy
-    if: ${{ !contains(github.event.head_commit.message, '[no-push]') }}
+    if: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[no-push]') }}
     runs-on: ubuntu-latest
     env:
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

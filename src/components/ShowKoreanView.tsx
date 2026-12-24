@@ -2,6 +2,7 @@ import './mobile/mobile.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuickIntent } from '../utils/quickIntent';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
 import { Search, X, ExternalLink, Phone, Maximize2, Car, Utensils, MessageCircle, Languages, Siren, AlertTriangle, Home, Plane, Clock, Volume2, Square } from 'lucide-react';
 import { ACCOMMODATIONS, ITINERARY_DAYS, MAP_LOCATIONS, PRE_TRIP_CHECKLIST, getNaverMapSearchUrl, type MapLocation } from '../data/tripData';
 import { useAuth } from '../auth/AuthContext';
@@ -300,7 +301,7 @@ const TransitPanel: React.FC<{ onShow: (c: OverlayContent) => void }> = ({ onSho
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6 items-start" data-testid="transit-panel">
       <div className="space-y-6">
         <section
-          className="rounded-xl bg-[#101c29] px-4 py-4"
+          className="max-lg:border-l-2 max-lg:border-[#52d9e6] max-lg:pl-3 max-lg:py-0.5 lg:rounded-xl lg:bg-[#101c29] lg:px-4 lg:py-4"
           data-keep-style
           data-testid="transit-status"
           aria-live="polite"
@@ -381,6 +382,8 @@ export const ShowKoreanView: React.FC = () => {
   const [overlay, setOverlay] = useState<OverlayContent | null>(null);
   const [query, setQuery] = useState('');
   const sections = SECTIONS_BY_LANG[lang];
+  const sectionIds = useMemo(() => sections.map((s) => s.id), [sections]);
+  const { swipeProps, animClass, animKey } = useSwipeTabs(sectionIds, section, setSection, { disabled: !!overlay });
   const meta = SHOW_LANGS[lang];
   const htmlLang = meta.htmlLang;
 
@@ -505,9 +508,8 @@ export const ShowKoreanView: React.FC = () => {
   const numbers = lang === 'zh' ? ZH_EMERGENCY_NUMBERS : EMERGENCY_NUMBERS;
 
   return (
-    <div className="space-y-5 pb-6 animate-in fade-in duration-200 ms-kr" data-testid="show-korean-view" data-lang={lang}>
+    <div {...swipeProps} className="space-y-4 pb-6 animate-in fade-in duration-200 ms-kr" data-testid="show-korean-view" data-lang={lang}>
       <div>
-        <h2 className="text-xl sm:text-2xl font-semibold font-display text-white lg:hidden">Mostra in {meta.label.toLowerCase()}</h2>
         <p className="text-sm text-slate-400 max-w-2xl">
           {lang === 'zh'
             ? 'Per lo scalo a Pechino. Tocca una scheda per aprirla a schermo intero in cinese semplificato.'
@@ -522,7 +524,7 @@ export const ShowKoreanView: React.FC = () => {
           <span>{speech.error}</span>
         </p>
       )}
-      <div role="radiogroup" aria-label="Lingua" className="flex gap-2 lg:max-w-md" data-testid="show-lang">
+      <div role="radiogroup" aria-label="Lingua" className="grid grid-cols-2 gap-2 lg:max-w-md" data-testid="show-lang">
         {(['ko', 'zh'] as const).map((l) => {
           const selected = l === lang;
           return (
@@ -533,13 +535,20 @@ export const ShowKoreanView: React.FC = () => {
               aria-checked={selected}
               onClick={() => setLang(l)}
               data-keep-style
-              className={`min-h-11 flex-1 rounded-xl px-4 text-sm flex items-center justify-center gap-2 transition-colors ${FOCUS_RING} ${
-                selected ? 'bg-[#52d9e6] font-semibold text-[#04242a]' : 'bg-[#101c29] text-slate-200 hover:bg-[#152536]'
+              style={{
+                borderRadius: 12,
+                background: selected ? '#52d9e6' : 'var(--ms-fill)',
+                color: selected ? '#04242a' : '#eaf0f6'
+              }}
+              className={`min-h-11 px-3 text-[14px] whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors ${FOCUS_RING} ${
+                selected ? 'font-semibold' : 'font-medium'
               }`}
               data-testid={`lang-${l}`}
             >
-              {l === 'ko' ? 'Seul' : 'Scalo a Pechino'}
-              <span lang={SHOW_LANGS[l].htmlLang} className={selected ? 'text-[#04242a]/70 text-xs font-medium' : 'text-slate-400 text-xs font-medium'}>{SHOW_LANGS[l].native}</span>
+              <span>{l === 'ko' ? 'Seul' : 'Pechino'}</span>
+              <span lang={SHOW_LANGS[l].htmlLang} className={selected ? 'text-[#04242a]/75 text-xs font-medium' : 'text-[#97a5b9] text-xs font-medium'}>
+                {SHOW_LANGS[l].native}
+              </span>
             </button>
           );
         })}
@@ -569,6 +578,7 @@ export const ShowKoreanView: React.FC = () => {
         })}
       </div>
 
+      <div key={animKey} className={animClass}>
       {section === 'transit' && lang === 'zh' && <TransitPanel onShow={setOverlay} />}
 
       {section === 'dest' && (
@@ -845,6 +855,7 @@ export const ShowKoreanView: React.FC = () => {
           )}
         </div>
       )}
+      </div>
 
       {overlay && (
         <ShowOverlay

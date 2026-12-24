@@ -50,23 +50,27 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
     : null;
 
   return (
-    <section className="rounded-xl bg-[#101c29] p-4 sm:p-5 space-y-5" data-keep-style data-testid="korean-price-guide">
+    <section
+      className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-5 lg:rounded-xl lg:bg-[#101c29] lg:p-5 space-y-5"
+      data-keep-style
+      data-testid="korean-price-guide"
+    >
       <div>
-        <h3 className="font-display text-base font-semibold text-white">Prezzi e quantità al volo</h3>
-        <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-          In Corea i prezzi usano i numeri sino-coreani, mentre persone e pezzi usano quelli nativi.
+        <h3 className="font-display text-[19px] lg:text-base font-medium lg:font-semibold text-[#eaf0f6]">Prezzi e quantità al volo</h3>
+        <p className="mt-0.5 text-[13.5px] text-[#97a5b9]">
+          I prezzi usano i numeri sino-coreani, persone e pezzi quelli nativi.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Cifre e prezzi */}
         <div className="space-y-3">
-          <label htmlFor="krw-guide-input" className="block text-xs font-medium text-slate-300">
+          <label htmlFor="krw-guide-input" className="block text-[13px] font-medium text-[#97a5b9]">
             Importo in won (KRW)
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="relative flex-1">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">₩</span>
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#97a5b9]">₩</span>
               <input
                 id="krw-guide-input"
                 type="text"
@@ -75,12 +79,13 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                 onChange={(e) => setKrwText(e.target.value.replace(/[^\d]/g, '').slice(0, 9))}
                 placeholder="15000"
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 pl-8 pr-3 text-base font-semibold tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 pl-8 pr-3 text-base font-semibold tabular-nums text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
                 data-testid="price-guide-input"
               />
             </div>
             {approxEur > 0 && (
-              <span className="shrink-0 text-sm font-semibold tabular-nums text-[#52d9e6]">
+              <span className="shrink-0 text-[15px] font-semibold tabular-nums text-[#52d9e6]">
                 ≈ {approxEur.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}
               </span>
             )}
@@ -96,8 +101,13 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                   onClick={() => setKrwText(String(v))}
                   aria-pressed={active}
                   data-keep-style
-                  className={`min-h-9 px-2.5 rounded-lg text-xs font-medium tabular-nums transition-colors ${FOCUS_RING} ${
-                    active ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.1]'
+                  style={{
+                    borderRadius: 10,
+                    background: active ? '#52d9e6' : 'var(--ms-fill)',
+                    color: active ? '#04242a' : '#eaf0f6'
+                  }}
+                  className={`min-h-9 px-2.5 text-[13px] font-medium tabular-nums transition-colors ${FOCUS_RING} ${
+                    active ? 'font-semibold' : ''
                   }`}
                 >
                   {v.toLocaleString('it-IT')}
@@ -107,10 +117,14 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
           </div>
 
           {parsedPrice && priceLine && (
-            <div className="rounded-xl bg-[#0a1119] px-3.5 py-3 flex items-center gap-3" data-keep-style data-testid="price-guide-output">
+            <div
+              className="border-t border-[rgba(234,240,246,0.11)] pt-3 lg:border-0 lg:rounded-xl lg:bg-[#0a1119] lg:px-3.5 lg:py-3 flex items-center gap-3"
+              data-keep-style
+              data-testid="price-guide-output"
+            >
               <div className="min-w-0 flex-1">
-                <div className="text-lg font-semibold text-white break-keep" lang="ko">{parsedPrice.hangul}</div>
-                <div className="text-xs italic text-slate-400">{parsedPrice.rom}</div>
+                <div className="text-[19px] font-semibold text-[#eaf0f6] break-keep" lang="ko">{parsedPrice.hangul}</div>
+                <div className="text-[13px] italic text-[#97a5b9]">{parsedPrice.rom}</div>
               </div>
               {speechSupported && (
                 <button
@@ -119,9 +133,12 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                   aria-label="Ascolta importo in coreano"
                   aria-pressed={speakingId === 'price-guide'}
                   data-keep-style
-                  className={`min-h-11 min-w-11 rounded-xl flex items-center justify-center transition-colors ${FOCUS_RING} ${
-                    speakingId === 'price-guide' ? 'bg-[#52d9e6] text-[#04242a]' : 'bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]'
-                  }`}
+                  style={{
+                    borderRadius: 12,
+                    background: speakingId === 'price-guide' ? '#52d9e6' : 'var(--ms-fill)',
+                    color: speakingId === 'price-guide' ? '#04242a' : '#eaf0f6'
+                  }}
+                  className={`min-h-11 min-w-11 flex items-center justify-center transition-colors ${FOCUS_RING}`}
                 >
                   {speakingId === 'price-guide' ? <Square className="w-4 h-4 fill-current" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -131,7 +148,8 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                 onClick={() => onShow('Importo', priceLine, parsedPrice.hangul)}
                 aria-label="Mostra importo a schermo intero"
                 data-keep-style
-                className={`min-h-11 min-w-11 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 flex items-center justify-center transition-colors ${FOCUS_RING}`}
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className={`min-h-11 min-w-11 text-[#eaf0f6] flex items-center justify-center transition-colors ${FOCUS_RING}`}
               >
                 <Maximize2 className="w-4 h-4" />
               </button>
@@ -140,11 +158,17 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
         </div>
 
         {/* Persone / Pezzi + frasi lampo */}
-        <div className="space-y-4">
+        <div className="space-y-4 max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-4">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-300">Quantità</span>
-              <div className="inline-flex rounded-lg bg-[#0a1119] p-0.5" role="group" aria-label="Tipo di quantità" data-keep-style>
+              <span className="text-[13px] font-medium text-[#97a5b9]">Quantità</span>
+              <div
+                className="inline-flex p-0.5"
+                style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                role="group"
+                aria-label="Tipo di quantità"
+                data-keep-style
+              >
                 {(
                   [
                     ['people', 'Persone'],
@@ -157,8 +181,13 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                     onClick={() => setCountMode(id)}
                     aria-pressed={countMode === id}
                     data-keep-style
-                    className={`min-h-8 px-3 rounded-md text-xs font-medium transition-colors ${FOCUS_RING} ${
-                      countMode === id ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'text-slate-300 hover:text-white'
+                    style={{
+                      borderRadius: 8,
+                      background: countMode === id ? '#52d9e6' : 'transparent',
+                      color: countMode === id ? '#04242a' : '#eaf0f6'
+                    }}
+                    className={`min-h-8 px-3 text-[13px] font-medium transition-colors ${FOCUS_RING} ${
+                      countMode === id ? 'font-semibold' : ''
                     }`}
                   >
                     {label}
@@ -177,9 +206,12 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                     onClick={() => setCountN(c.n)}
                     aria-pressed={active}
                     data-keep-style
-                    className={`min-h-11 rounded-xl text-sm font-semibold tabular-nums transition-colors ${FOCUS_RING} ${
-                      active ? 'bg-[#52d9e6] text-[#04242a]' : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.1]'
-                    }`}
+                    style={{
+                      borderRadius: 12,
+                      background: active ? '#52d9e6' : 'var(--ms-fill)',
+                      color: active ? '#04242a' : '#eaf0f6'
+                    }}
+                    className={`min-h-11 text-[14.5px] font-semibold tabular-nums transition-colors ${FOCUS_RING}`}
                   >
                     {c.n}
                   </button>
@@ -187,11 +219,15 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
               })}
             </div>
 
-            <div className="rounded-xl bg-[#0a1119] px-3.5 py-3 flex items-center gap-3" data-keep-style data-testid="count-guide-output">
+            <div
+              className="border-t border-[rgba(234,240,246,0.11)] pt-3 lg:border-0 lg:rounded-xl lg:bg-[#0a1119] lg:px-3.5 lg:py-3 flex items-center gap-3"
+              data-keep-style
+              data-testid="count-guide-output"
+            >
               <div className="min-w-0 flex-1">
-                <div className="text-lg font-semibold text-white break-keep" lang="ko">{activeCount.phrase.text}</div>
-                <div className="text-xs italic text-slate-400">{activeCount.phrase.rom}</div>
-                <div className="text-xs text-slate-300 mt-0.5">{activeCount.phrase.it}</div>
+                <div className="text-[19px] font-semibold text-[#eaf0f6] break-keep" lang="ko">{activeCount.phrase.text}</div>
+                <div className="text-[13px] italic text-[#97a5b9]">{activeCount.phrase.rom}</div>
+                <div className="text-[13px] text-[#c3cfdd] mt-0.5">{activeCount.phrase.it}</div>
               </div>
               {speechSupported && (
                 <button
@@ -200,9 +236,12 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                   aria-label={`Ascolta: ${activeCount.phrase.it}`}
                   aria-pressed={speakingId === `count-${countMode}-${countN}`}
                   data-keep-style
-                  className={`min-h-11 min-w-11 rounded-xl flex items-center justify-center transition-colors ${FOCUS_RING} ${
-                    speakingId === `count-${countMode}-${countN}` ? 'bg-[#52d9e6] text-[#04242a]' : 'bg-white/[0.07] text-slate-200 hover:bg-white/[0.12]'
-                  }`}
+                  style={{
+                    borderRadius: 12,
+                    background: speakingId === `count-${countMode}-${countN}` ? '#52d9e6' : 'var(--ms-fill)',
+                    color: speakingId === `count-${countMode}-${countN}` ? '#04242a' : '#eaf0f6'
+                  }}
+                  className={`min-h-11 min-w-11 flex items-center justify-center transition-colors ${FOCUS_RING}`}
                 >
                   {speakingId === `count-${countMode}-${countN}` ? <Square className="w-4 h-4 fill-current" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -212,7 +251,8 @@ export const KoreanPriceGuide: React.FC<KoreanPriceGuideProps> = ({ speechSuppor
                 onClick={() => onShow(countMode === 'people' ? 'Persone' : 'Quantità', activeCount.phrase)}
                 aria-label={`Mostra: ${activeCount.phrase.it}`}
                 data-keep-style
-                className={`min-h-11 min-w-11 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 flex items-center justify-center transition-colors ${FOCUS_RING}`}
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className={`min-h-11 min-w-11 text-[#eaf0f6] flex items-center justify-center transition-colors ${FOCUS_RING}`}
               >
                 <Maximize2 className="w-4 h-4" />
               </button>

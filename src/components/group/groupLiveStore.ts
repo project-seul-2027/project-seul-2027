@@ -340,7 +340,7 @@ function onPosition(pos: GeolocationPosition) {
     if (due) {
       lastSent = { lat: p[0], lng: p[1], at: now };
       const share: SharedPosition = { lat: p[0], lng: p[1], acc, at: now, until };
-      mine = { ...mine, share, status: 'out', statusAt: mine.status === 'out' ? mine.statusAt : now, place: '' };
+      mine = { ...mine, share, status: 'out', statusAt: mine.status === 'out' ? mine.statusAt : now, place: mine.status === 'out' ? mine.place : '' };
       push();
     }
   }
@@ -451,6 +451,23 @@ export function markHome() {
   mine = { status: 'home', statusAt: Date.now(), place: me.homeName, share: null, lost: null };
   set({ nearHome: false, notice: null });
   push();
+}
+
+export async function markReturning() {
+  if (!me || !state.ready || state.error || mine.lost || !navigator.onLine) return false;
+  const remote=state.live.find(d=>d.uid===me?.uid);
+  if(remote?.lost)return false;
+  const previous = mine;
+  const returning: MyLiveState = { ...mine, status: 'out', statusAt: Date.now(), place: 'Rientro' };
+  mine = returning;
+  try {
+    await writeMyLive(me.uid, me.slot, returning);
+    return true;
+  } catch (error) {
+    if (mine === returning) mine = previous;
+    set({ error: friendlyGroupError(error) });
+    return false;
+  }
 }
 
 export function markOut() {

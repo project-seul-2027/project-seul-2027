@@ -8,7 +8,7 @@ export const TRAVELER_SLOT_IDS = ['t1', 't2', 't3', 't4'] as const;
 export type TravelerSlotId = (typeof TRAVELER_SLOT_IDS)[number];
 
 export const ACCOMMODATION_IDS = ['acc_a', 'acc_b', 'acc_c', 'acc_d'] as const;
-export type AccommodationId = (typeof ACCOMMODATION_IDS)[number];
+export type AccommodationId = string;
 
 export const DIETARY_OPTIONS = [
   'Mangio tutto · Adoro il cibo piccante coreano',
@@ -199,7 +199,7 @@ export function validateProfileInput(raw: unknown): ValidationResult {
   const dailyBudgetGoal = Number(src.dailyBudgetGoal);
   const accRaw = src.accommodationPreference;
   const accommodationPreference =
-    typeof accRaw === 'string' && (ACCOMMODATION_IDS as readonly string[]).includes(accRaw)
+    typeof accRaw === 'string' && (/^[A-Za-z0-9]{20}$/.test(accRaw) || (ACCOMMODATION_IDS as readonly string[]).includes(accRaw))
       ? (accRaw as AccommodationId)
       : null;
   const notes = str(src.notes, 500);

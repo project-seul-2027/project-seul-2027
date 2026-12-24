@@ -233,7 +233,9 @@ export async function importBackup(ownerId: string, file: File): Promise<number>
     const blobs: { file: Blob; meta: WalletFileMeta }[] = [];
     for (const meta of item.files) {
       const url = data.files?.[meta.id];
-      if (url) blobs.push({ file: await (await fetch(url)).blob(), meta });
+      if (typeof url === 'string' && url.startsWith('data:')) {
+        blobs.push({ file: await (await fetch(url)).blob(), meta });
+      }
     }
     item.files = blobs.map((b) => b.meta);
     await saveItem(item, blobs);

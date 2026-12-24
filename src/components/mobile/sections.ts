@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Compass, CalendarDays, CalendarClock, Map, Camera, WalletCards, Languages, Bookmark, ShieldAlert, Luggage, Wallet, Home, CloudSun,
-  Plane, Coins, BookOpen, FileText, Users, History, IdCard, Hourglass, Sparkles
+  Plane, Coins, BookOpen, FileText, Users, History, IdCard, Hourglass, Sparkles, MessageSquarePlus
 } from 'lucide-react';
 
 /**
@@ -11,7 +11,7 @@ import {
  */
 export type SectionId =
   | 'today' | 'scheda' | 'capsula' | 'recap' | 'wallet' | 'show' | 'places' | 'sos' | 'itinerary' | 'accommodations' | 'map' | 'weather' | 'gallery'
-  | 'packing' | 'bookings' | 'expenses' | 'flights' | 'budget' | 'guide' | 'pdf' | 'group' | 'changelog';
+  | 'packing' | 'bookings' | 'expenses' | 'flights' | 'budget' | 'guide' | 'pdf' | 'group' | 'feedback' | 'changelog';
 
 export type SectionGroup = 'Viaggio' | 'Gruppo' | 'Strumenti' | 'Preparazione';
 
@@ -44,6 +44,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: 'recap', label: 'Ricordi', title: 'Ricordi del viaggio', icon: Sparkles, group: 'Gruppo', fg: 'text-fam-gallery', tile: 'bg-fam-gallery/15', keywords: 'ricordi riepilogo diario fine viaggio statistiche capsula rilettura momenti' },
   { id: 'places', label: 'Luoghi', title: 'Luoghi', icon: Bookmark, group: 'Gruppo', fg: 'text-fam-places', tile: 'bg-fam-places/15', keywords: 'posti salvati wishlist ristoranti negozi da vedere' },
   { id: 'group', label: 'Gruppo adesso', title: 'Il gruppo', icon: Users, group: 'Gruppo', fg: 'text-fam-group', tile: 'bg-fam-group/15', keywords: 'partecipanti amici posizione ritrovo dove sono perso persone sondaggio voto decisione prenotazioni scadenze biglietti dmz valorant' },
+  { id: 'feedback', label: 'Feedback', title: 'Feedback', icon: MessageSquarePlus, group: 'Gruppo', fg: 'text-fam-group', tile: 'bg-fam-group/15', keywords: 'feedback sondaggi idee opinioni voti ui ux migliorie suggerimenti bug commenti' },
   { id: 'show', label: 'In coreano', title: 'In coreano', icon: Languages, group: 'Strumenti', fg: 'text-fam-tools', tile: 'bg-fam-tools/15', keywords: 'traduci traduzione coreano frasi taxi allergie lingua hangul cinese mandarino pechino scalo transito 240 aeroporto ascolta pronuncia prezzi numeri won' },
   { id: 'wallet', label: 'Wallet', title: 'Wallet', icon: WalletCards, group: 'Strumenti', fg: 'text-fam-money', tile: 'bg-fam-money/15', keywords: 'biglietti carta imbarco tessere qr documenti t-money pass' },
   { id: 'sos', label: 'SOS', title: 'SOS', icon: ShieldAlert, group: 'Strumenti', fg: 'text-fam-sos', tile: 'bg-fam-sos/15', keywords: 'emergenza ambasciata polizia ospedale aiuto 112 119 assicurazione' },

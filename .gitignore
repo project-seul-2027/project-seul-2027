@@ -15,5 +15,15 @@ src/data/changelog.generated.json
 /data/
 /server.js
 .claude/
- 
- 
+
+
+# Native build products, local SDK settings and signing credentials
+android/.gradle/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/google-services.json
+*.keystore
+*.jks
+

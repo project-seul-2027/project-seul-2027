@@ -1,0 +1,76 @@
+.login {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: #0a1119;
+  color: #f0f5fc;
+}
+.login-scene {
+  position: relative;
+  flex: 1 0 42svh;
+}
+.login-video::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, #0a111970 70%, #0a1119 99%);
+}
+.login-motion {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  right: max(18px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #07121fd6;
+}
+.login-content {
+  position: relative;
+  width: min(100%, 520px);
+  margin: -32px auto 0;
+  padding: 0 clamp(22px, 6vw, 32px) calc(env(safe-area-inset-bottom, 0px) + 24px);
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.login-icon { width: 52px; height: 52px; }
+.login-brand h1 {
+  font: 700 clamp(36px, 10vw, 48px)/1 var(--font-display);
+  letter-spacing: -.035em;
+}
+.login-brand p { margin-top: 5px; font-size: 14px; color: #bacadd; }
+.login-access { margin-top: clamp(24px, 5svh, 52px); }
+.login-access h2 { font: 600 24px/1.2 var(--font-display); }
+.login-access h2 + p { margin-top: 6px; color: #bccadc; font-size: 15px; }
+.login-google {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  width: 100%;
+  min-height: 54px;
+  border-radius: 12px;
+  background: white;
+  color: #101c29;
+  font-weight: 700;
+}
+.login button { cursor: pointer; }
+.login button:focus-visible { outline: 3px solid #52d9e6; outline-offset: 4px; }
+.login-google:disabled { opacity: .8; cursor: wait; }
+.login-google:active { background: #dcebf6; }
+.login-alert { display: flex; gap: 8px; margin-top: 16px; color: #ffcd91; font-size: 14px; overflow-wrap: anywhere; }
+.login-alert svg { flex: none; margin-top: 2px; }
+.login-privacy { margin-top: 22px; color: #a7b6c7; font-size: 13px; line-height: 1.55; }
+@media (min-width: 600px) and (max-height: 540px) {
+  .login { flex-direction: row; }
+  .login-scene { flex: 1 1 40%; }
+  .login-video::after { background: linear-gradient(to right, transparent 52%, #0a1119); }
+  .login-content { width: 60%; margin: auto; padding: 20px max(24px, env(safe-area-inset-right)) 20px 12px; }
+  .login-access, .login-google, .login-privacy { margin-top: 14px; }
+}

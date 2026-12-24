@@ -5,16 +5,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { useSeoulHome } from '../../services/homeInfoService';
 import { locateNow } from '../../utils/tripClock';
 import { SeoulHomeCard } from '../SeoulHomeCard';
+import { useSwipeTabs } from '../../utils/useSwipeTabs';
+import { ACCOMMODATION_COLORS as CODE_TONE } from './accommodationColors';
 import './mobile.css';
 
 type MobileAccTab = 'compare' | 'home' | 'rules';
-
-const CODE_TONE: Record<string, string> = {
-  A: '#52d9e6',
-  B: '#a78bfa',
-  C: '#f472b6',
-  D: '#fbbf24'
-};
+const MOBILE_ACC_TABS: MobileAccTab[] = ['compare', 'home', 'rules'];
 
 const QUICK_SPECS: Record<string, { spaces: string; hongdae: string; note: string }> = {
   A: { spaces: '2 bagni · 4° piano senza ascensore', hongdae: '25–30 min da Hongdae', note: 'Il più economico (−95 € da C)' },
@@ -95,6 +91,7 @@ export const MobileAlloggi: React.FC<Props> = ({
   });
   const [stayMode, setStayMode] = useState<'17n' | '8n'>(() => (user?.travelerId === 't1' ? '8n' : '17n'));
   const [openRuleId, setOpenRuleId] = useState<string | null>(null);
+  const { swipeProps, animClass, animKey } = useSwipeTabs(MOBILE_ACC_TABS, tab, setTab);
 
   const totalVotes = useMemo(
     () => Object.values(votersByAcc).reduce((sum, list) => sum + list.length, 0),
@@ -109,6 +106,7 @@ export const MobileAlloggi: React.FC<Props> = ({
 
   return (
     <div
+      {...swipeProps}
       className={`pb-6 selection:bg-[#52d9e6]/25 selection:text-white${returnedFromDetail ? ' alloggi-list-return' : ''}`}
       data-testid="mobile-alloggi"
     >
@@ -152,7 +150,7 @@ export const MobileAlloggi: React.FC<Props> = ({
 
       {/* ================= TAB 1: CONFRONTO 4 ALLOGGI ================= */}
       {tab === 'compare' && (
-        <div key="tab-compare" className="pt-4 space-y-4 alloggi-tab-in">
+        <div key={animKey} className={`pt-4 space-y-4 ${animClass || 'alloggi-tab-in'}`}>
           {/* Controllo quota con cursore scorrevole + riepilogo voti */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div
@@ -218,9 +216,9 @@ export const MobileAlloggi: React.FC<Props> = ({
               const personPrice = stayMode === '8n' ? acc.pietroCost8Nights : acc.other3Cost17Nights;
               const barPct = Math.round((personPrice / maxPersonPrice) * 100);
               const spec = QUICK_SPECS[acc.code] ?? {
-                spaces: acc.typeDescription,
-                hongdae: acc.hongdaeTransit,
-                note: acc.highlightBadge
+                spaces: acc.imported ? acc.adTitle.replace(/^\[[^\]]+\]\s*/, '') : acc.typeDescription,
+                hongdae: acc.imported ? '' : acc.hongdaeTransit,
+                note: acc.imported && acc.pro.length === 0 ? 'Annuncio importato' : acc.highlightBadge
               };
 
               return (
@@ -253,9 +251,9 @@ export const MobileAlloggi: React.FC<Props> = ({
                             <span className="text-[12px] font-semibold text-[#52d9e6]">In testa</span>
                           ) : null}
                         </div>
-                        <p className="mt-1 text-[13.5px] text-[#eaf0f6]/90 leading-snug">{spec.spaces}</p>
+                        <p className="mt-1 text-[13.5px] text-[#eaf0f6]/90 leading-snug"><span className="line-clamp-2 break-words">{spec.spaces}</span></p>
                         <p className="mt-0.5 text-[13px] text-[#97a5b9] leading-snug">
-                          {spec.hongdae} · {spec.note}
+                          {[spec.hongdae, spec.note].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                     </div>
@@ -346,14 +344,14 @@ export const MobileAlloggi: React.FC<Props> = ({
 
       {/* ================= TAB 2: CASA NOSTRA (PIN, WI-FI, CHECK-OUT) ================= */}
       {tab === 'home' && (
-        <div key="tab-home" className="alloggi-tab-in">
+        <div key={animKey} className={animClass || 'alloggi-tab-in'}>
           <SeoulHomeCard variant="mobile-tab" />
         </div>
       )}
 
       {/* ================= TAB 3: REGOLE & CONSIGLI DI SCELTA ================= */}
       {tab === 'rules' && (
-        <div key="tab-rules" className="pt-2 divide-y divide-[rgba(234,240,246,0.11)] alloggi-tab-in">
+        <div key={animKey} className={`pt-2 divide-y divide-[rgba(234,240,246,0.11)] ${animClass || 'alloggi-tab-in'}`}>
           {RULES_ITEMS.map((item) => {
             const isOpen = openRuleId === item.id;
             return (

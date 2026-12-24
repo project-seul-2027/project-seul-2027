@@ -1,3 +1,4 @@
+import { isNativeApp } from './native/platform';
 import { requestPushPermission } from './notify/pushPermission';
 import { pushDeadline, PushSetupError } from './utils/pushDeadline';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,7 +17,7 @@ import { readPrefs } from './notify/prefs';
  * - La visualizzazione dell'avviso è gestita dal service worker (public/sw.js).
  */
 
-export const isPushConfigured = VAPID_KEY.length > 40 && !VAPID_KEY.startsWith('INCOLLA_QUI');
+export const isPushConfigured = isNativeApp() || VAPID_KEY.length > 40 && !VAPID_KEY.startsWith('INCOLLA_QUI');
 
 export type PushStatus = 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on' | 'working';
 
@@ -70,6 +71,7 @@ function writeStorage(key: string, value: string | null) {
 /** Cosa può fare questo dispositivo, senza chiedere nulla all'utente */
 function deviceSupport(): 'ok' | 'ios-install' | 'unsupported' {
   if (typeof window === 'undefined' || !isFirebaseConfigured || !import.meta.env.PROD) return 'unsupported';
+  if (isNativeApp()) return 'ok';
   const apis = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
   if (apis) return 'ok';
   // Su iPhone le notifiche esistono solo per l'app aggiunta alla Home
@@ -79,6 +81,7 @@ function deviceSupport(): 'ok' | 'ios-install' | 'unsupported' {
 function initialStatus(uid: string | undefined): PushStatus {
   const support = deviceSupport();
   if (support !== 'ok') return support;
+  if (isNativeApp()) return uid && readStorage(flagKey(uid)) === '1' ? 'on' : 'off';
   if (Notification.permission === 'denied') return 'denied';
   if (Notification.permission === 'granted' && uid && readStorage(flagKey(uid)) === '1') return 'on';
   return 'off';
@@ -100,6 +103,7 @@ function platformName(): string {
 }
 
 async function fetchToken(): Promise<string> {
+  if (isNativeApp()) return (await import('./native/messaging')).nativePushToken();
   registerServiceWorker();
   const messagingModule = await pushDeadline(import('firebase/messaging'), 15_000, 'Il servizio notifiche non si carica. Verifica la connessione e riprova.');
   if (!(await pushDeadline(messagingModule.isSupported(), 10_000, 'Il controllo del browser non risponde. Chiudi e riapri l’app.'))) throw new Error('Notifiche non supportate da questo browser.');
@@ -115,7 +119,7 @@ async function fetchToken(): Promise<string> {
 async function saveToken(uid: string, token: string): Promise<void> {
   const { db } = firebase();
   const id = await tokenDocId(uid, token);
-  const registration = await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
+  const registration = isNativeApp() ? null : await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
   await pushDeadline(setDoc(doc(db, 'pushTokens', id), {
     uid,
     token,
@@ -124,7 +128,7 @@ async function saveToken(uid: string, token: string): Promise<void> {
     deviceId: deviceId(),
     userAgent: navigator.userAgent.slice(0, 300),
     standalone: isStandalone(),
-    workerBuild: new URL(registration.active?.scriptURL ?? registration.installing?.scriptURL ?? location.href).searchParams.get('build') ?? 'unknown',
+    workerBuild: isNativeApp() ? BUILD_ID : new URL(registration?.active?.scriptURL ?? registration?.installing?.scriptURL ?? location.href).searchParams.get('build') ?? 'unknown',
     updatedAt: Date.now()
   }), 15_000, 'Non riesco a salvare la registrazione sul server. Verifica la connessione e riprova.');
   writeStorage(flagKey(uid), '1');
@@ -204,10 +208,13 @@ export async function sendPushTest(delaySeconds = 0): Promise<{ accepted: number
   const endpoint = import.meta.env.VITE_MAP_SEARCH_URL?.trim().replace(/\/$/, '');
   const user = firebase().auth.currentUser;
   if (!endpoint || !user) throw new Error('Servizio notifiche non configurato.');
-  const response = await fetch(`${endpoint}/push-test`, {
+  const token = readStorage(tokenKey(user.uid));
+  if (!token) throw new PushSetupError('Aggiorna la registrazione di questo dispositivo.');
+  const registration = (await tokenDocId(user.uid, token)).slice(-32);
+  const response = await fetch(`${endpoint}/device-push-test`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ delaySeconds }),
+    body: JSON.stringify({ delaySeconds, registration, deviceId: deviceId() }),
     signal: AbortSignal.timeout(15_000)
   });
   if (!response.ok) throw new Error(`Test notifiche non riuscito (${response.status}).`);
@@ -215,6 +222,22 @@ export async function sendPushTest(delaySeconds = 0): Promise<{ accepted: number
 }
 
 export async function inspectPushRegistration(uid: string): Promise<PushDiagnosticReport> {
+  if (isNativeApp()) {
+    const permission = await (await import('./native/messaging')).nativePushPermission();
+    const token = readStorage(tokenKey(uid));
+    let registered = false;
+    if (token) {
+      const ref = doc(firebase().db, 'pushTokens', await tokenDocId(uid, token));
+      const snapshot = await pushDeadline(getDocFromServer(ref), 10_000, 'Server notifiche non raggiungibile.');
+      registered = snapshot.data()?.deviceId === deviceId();
+    }
+    return { platform: platformName(), ready: permission === 'granted' && registered,
+      canEnable: permission !== 'denied' && permission !== 'granted', canRepair: permission === 'granted', items: [
+        { id: 'install', label: 'App nativa', detail: 'Installata sul dispositivo.', state: 'ok' },
+        { id: 'permission', label: 'Permesso di sistema', detail: permission === 'granted' ? 'Notifiche consentite.' : 'Controlla i permessi nelle impostazioni del telefono.', state: permission === 'granted' ? 'ok' : 'error' },
+        { id: 'token', label: 'Registrazione Firebase', detail: registered ? 'Telefono registrato sul server.' : 'Attiva le notifiche per registrare il telefono.', state: registered ? 'ok' : 'error' }
+      ] };
+  }
   const platform = platformName();
   const items: PushDiagnosticItem[] = [];
   const installed = isStandalone();
@@ -295,6 +318,11 @@ export async function inspectPushRegistration(uid: string): Promise<PushDiagnost
 
 /** Ricrea token e sottoscrizione lasciando intatta la cache offline dell'app. */
 export async function repairPushRegistration(uid: string): Promise<PushDiagnosticReport> {
+  if (isNativeApp()) {
+    await (await import('./native/messaging')).deleteNativePushToken();
+    if (await enablePush(uid) !== 'on') throw new PushSetupError('Consenti le notifiche nelle impostazioni del telefono.');
+    return inspectPushRegistration(uid);
+  }
   if (Notification.permission !== 'granted') throw new Error('Prima autorizza le notifiche.');
   const oldToken = readStorage(tokenKey(uid));
   const registration = await pushDeadline(navigator.serviceWorker.ready, 10_000, 'Il servizio in background non è pronto. Riapri l’app e riprova.');
@@ -328,7 +356,7 @@ export async function runPushDeliveryTest(uid: string): Promise<{ received: bool
   return { received, accepted: result.accepted, total: result.total };
 }
 
-export type ClosedPushTestState = 'none' | 'waiting' | 'received' | 'missing';
+export type ClosedPushTestState = 'none' | 'waiting' | 'received' | 'missing' | 'manual';
 
 /** Programma una push fra 8 secondi: il partecipante può chiudere l'app e verificarla davvero in background. */
 export async function scheduleClosedAppPushTest(): Promise<void> {
@@ -345,6 +373,17 @@ export async function inspectClosedAppPushTest(): Promise<ClosedPushTestState> {
   } catch {
     writeStorage(pendingClosedTestKey, null);
     return 'none';
+  }
+  if (isNativeApp()) {
+    const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+    const delivered = await FirebaseMessaging.getDeliveredNotifications().catch(() => null);
+    if (delivered?.notifications.some(notification => notification.tag === pending.id)) {
+      writeStorage(pendingClosedTestKey, null);
+      return 'received';
+    }
+    if (Date.now() - pending.startedAt < 30_000) return 'waiting';
+    writeStorage(pendingClosedTestKey, null);
+    return 'manual';
   }
   const stored = readStorage(lastReceiptKey);
   let last: PushReceipt | null = null;
@@ -368,6 +407,12 @@ export async function inspectClosedAppPushTest(): Promise<ClosedPushTestState> {
 /** Da chiamare direttamente dal tocco dell'utente (iPhone richiede il gesto per il permesso). */
 export async function enablePush(uid: string): Promise<'on' | 'denied'> {
   if (navigator.onLine === false) throw new PushSetupError('Connettiti a Internet prima di attivare le notifiche.');
+  if (isNativeApp()) {
+    const { enableNativePush } = await import('./native/messaging');
+    if (await enableNativePush() !== 'on') return 'denied';
+    await saveToken(uid, await fetchToken());
+    return 'on';
+  }
   const permission = await requestPushPermission();
   if (permission === 'default') throw new PushSetupError('Il permesso non è stato scelto. Controlla le notifiche nelle impostazioni del sito nel browser e riprova.');
   if (permission !== 'granted') return 'denied';
@@ -381,12 +426,13 @@ export async function disablePush(uid: string): Promise<void> {
   let token = readStorage(tokenKey(uid));
   writeStorage(flagKey(uid), null);
   writeStorage(tokenKey(uid), null);
-  if (!token && deviceSupport() === 'ok' && Notification.permission === 'granted' && isPushConfigured) {
+  if (!token && !isNativeApp() && deviceSupport() === 'ok' && Notification.permission === 'granted' && isPushConfigured) {
     token = await fetchToken().catch(() => null);
   }
   if (token) {
     const { db } = firebase();
     await deleteDoc(doc(db, 'pushTokens', await tokenDocId(uid, token))).catch(() => undefined);
+    if (isNativeApp()) { await (await import('./native/messaging')).deleteNativePushToken(); return; }
     try {
       const messagingModule = await pushDeadline(import('firebase/messaging'), 15_000, 'Il servizio notifiche non si carica. Verifica la connessione e riprova.');
       await messagingModule.deleteToken(messagingModule.getMessaging(getApp()));
@@ -399,9 +445,18 @@ export async function disablePush(uid: string): Promise<void> {
 /** Tiene aggiornato il token (Firebase ogni tanto lo cambia) per chi ha già attivato le notifiche. */
 export function useSyncPushRegistration(uid: string | undefined) {
   useEffect(() => {
-    if (!uid || !isPushConfigured || initialStatus(uid) !== 'on') return;
+    if (!uid || !isPushConfigured || (!isNativeApp() && initialStatus(uid) !== 'on')) return;
     let cancelled = false;
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+    if (isNativeApp()) void import('@capacitor-firebase/messaging').then(async ({ FirebaseMessaging }) => {
+      const tokenListener = await FirebaseMessaging.addListener('tokenReceived', event => {
+        if (!cancelled && readStorage(flagKey(uid)) === '1') void saveToken(uid, event.token).catch(() => undefined);
+      });
+      if (cancelled) await tokenListener.remove();
+      else handles.push(tokenListener);
+    }).catch(() => undefined);
     (async () => {
+      if (readStorage(flagKey(uid)) !== '1') return;
       try {
         const token = await fetchToken();
         if (!cancelled) {
@@ -414,6 +469,7 @@ export function useSyncPushRegistration(uid: string | undefined) {
     })();
     return () => {
       cancelled = true;
+      handles.forEach(handle => { void handle.remove(); });
     };
   }, [uid]);
 }
@@ -423,7 +479,12 @@ export function usePush(uid: string | undefined) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let alive = true;
     setStatus(initialStatus(uid));
+    if (isNativeApp()) void import('./native/messaging').then(m => m.nativePushPermission()).then(permission => {
+      if (alive && permission === 'denied') setStatus('denied');
+    }).catch(() => undefined);
+    return () => { alive = false; };
   }, [uid]);
 
   const enable = useCallback(async () => {

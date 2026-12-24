@@ -19,6 +19,7 @@ interface Manifest {
 export interface PackMeta {
   build: string;
   savedAt: string;
+  required?: string[];
   bytes: number;
   files: number;
 }
@@ -55,12 +56,17 @@ function writeMeta(meta: PackMeta | null) {
 
 export async function getPackState(): Promise<PackState> {
   if (!isOfflineSupported()) return { supported: false, installed: false, meta: null, outdated: false };
-  const has = await caches.has(OFFLINE_CACHE);
-  const meta = has ? readMeta() : null;
-  // Cache presente ma senza annotazione (es. dati del sito cancellati a metà): la tratto come da riscaricare
-  const installed = has && !!meta;
-  return { supported: true, installed, meta, outdated: installed && meta!.build !== BUILD_ID };
+  const index = await caches.open(OFFLINE_CACHE);
+  const marker = await index.match(activeKey());
+  const current: {name: string; meta: PackMeta} | null = marker ? await marker.json() : null;
+  const meta = current?.meta ?? readMeta();
+  const cache = current ? await caches.open(current.name) : index;
+  const urls = new Set((await cache.keys()).map(request => request.url));
+  const installed = !!meta && !!meta.required?.length && meta.required.every(url => urls.has(url));
+  return { supported: true, installed, meta: installed ? meta : null, outdated: installed && meta!.build !== BUILD_ID };
 }
+
+const activeKey = () => new URL('./__active_pack__', document.baseURI).href;
 
 async function fetchManifest(): Promise<Manifest> {
   const res = await fetch(new URL('offline-manifest.json', document.baseURI).href, { cache: 'no-store' });
@@ -127,9 +133,9 @@ export async function downloadPack(onProgress: (p: DownloadProgress) => void, si
   let savedBytes = 0;
   const report = () => onProgress({ done, total: items.length, bytes, totalBytes });
 
-  // Riparto sempre da zero: un pacchetto di una versione precedente non deve restare mescolato col nuovo
-  await caches.delete(OFFLINE_CACHE);
-  const cache = await caches.open(OFFLINE_CACHE);
+  const index = await caches.open(OFFLINE_CACHE);
+  const name = OFFLINE_CACHE + '-' + crypto.randomUUID();
+  const cache = await caches.open(name);
   report();
 
   const queue = [...items];
@@ -155,18 +161,23 @@ export async function downloadPack(onProgress: (p: DownloadProgress) => void, si
     }
   };
 
+  const required = [...new Set(items.filter(item => !item.external).map(item => item.url))];
+  let meta: PackMeta;
   try {
     await Promise.all([worker(), worker(), worker(), worker()]);
     if (signal?.aborted) throw new DownloadCancelled();
     if (failed.length > 0) throw new Error(`Non sono riuscito a scaricare ${failed.length} file. Controlla la connessione e riprova.`);
+    const previous = await index.match(activeKey());
+    const oldName = previous ? (await previous.json()).name : null;
+    meta = { build: BUILD_ID, savedAt: new Date().toISOString(), bytes: savedBytes, files: done, required };
+    await index.put(activeKey(), new Response(JSON.stringify({name, meta})));
+    if (oldName) await caches.delete(oldName).catch(() => false);
   } catch (err) {
-    await caches.delete(OFFLINE_CACHE);
-    writeMeta(null);
+    await caches.delete(name);
     throw err;
   }
-
-  const meta: PackMeta = { build: BUILD_ID, savedAt: new Date().toISOString(), bytes: savedBytes, files: items.length };
   writeMeta(meta);
+  window.dispatchEvent(new Event("seul2027:pack-changed"));
   // Chiede al telefono di non cancellare i dati del sito quando serve spazio (iPhone lo fa dopo giorni senza aprirlo)
   try {
     await navigator.storage?.persist?.();
@@ -177,8 +188,10 @@ export async function downloadPack(onProgress: (p: DownloadProgress) => void, si
 }
 
 export async function removePack(): Promise<void> {
-  await caches.delete(OFFLINE_CACHE);
+  const names = await caches.keys();
+  await Promise.all(names.filter(n => n === OFFLINE_CACHE || n.startsWith(OFFLINE_CACHE + "-")).map(n => caches.delete(n)));
   writeMeta(null);
+  window.dispatchEvent(new Event("seul2027:pack-changed"));
 }
 
 export function formatMb(bytes: number): string {

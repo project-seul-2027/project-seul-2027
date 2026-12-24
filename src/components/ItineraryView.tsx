@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ITINERARY_DAYS, MAP_LOCATIONS, type ItineraryDay } from '../data/tripData';
-import { TIMED_DAYS, locateNow } from '../utils/tripClock';
+import { TIMED_DAYS, locateNow, resolveAutoStopStatus } from '../utils/tripClock';
 import { Search, ChevronLeft } from 'lucide-react';
 import { cycleStopStatus, useItineraryLive, type DayLiveDoc } from '../services/itineraryLiveService';
 import { AddedStopsSection, DayNoteBar, StopStatusButton } from './itinerary/DayLiveControls';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
 import './mobile/mobile.css';
 
 interface ItineraryViewProps {
@@ -21,10 +22,11 @@ interface ItineraryViewProps {
 const PHASES: { id: string; label: string; color: string }[] = [
   { id: 'all', label: 'Tutti', color: 'var(--ms-accent)' },
   { id: 'Partenza', label: 'Partenza', color: 'var(--ms-violet)' },
-  { id: 'Prima settimana', label: 'Prima settimana', color: 'var(--ms-violet)' },
-  { id: 'Seconda settimana', label: 'Seconda', color: 'var(--ms-pink)' },
-  { id: 'Ultima parte', label: 'Ultima parte', color: 'var(--ms-amber)' }
+  { id: 'Prima settimana', label: 'Sett. 1', color: 'var(--ms-violet)' },
+  { id: 'Seconda settimana', label: 'Sett. 2', color: 'var(--ms-pink)' },
+  { id: 'Ultima parte', label: 'Fine', color: 'var(--ms-amber)' }
 ];
+const PHASE_IDS = PHASES.map((p) => p.id);
 const PHASE_COLOR: Record<string, string> = Object.fromEntries(PHASES.map((p) => [p.id, p.color]));
 const ZONE_CITY = { IT: 'Milano', CN: 'Pechino', KR: 'Seul' } as const;
 const ZONE_CLASS = { IT: 'it', CN: 'cn', KR: 'kr' } as const;
@@ -37,6 +39,11 @@ const firstSentence = (text: string) => {
 };
 
 const DayPage: React.FC<{ day: ItineraryDay; total: number; liveDoc?: DayLiveDoc; onBack: () => void; onViewOnMap: ItineraryViewProps['onViewOnMap'] }> = ({ day, total, liveDoc, onBack, onViewOnMap }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const timed = TIMED_DAYS.find((t) => t.day.id === day.id);
   const dateLine = `${cap(day.dayOfWeek)} ${day.dateStr.replace(' 2027', '').toLowerCase()} · giorno ${day.id + 1} di ${total}`;
   const base = day.subtitle.trim().replace(/[.\s]+$/, '');
@@ -73,19 +80,35 @@ const DayPage: React.FC<{ day: ItineraryDay; total: number; liveDoc?: DayLiveDoc
             const t = timed?.items[i];
             const { lead, rest } = firstSentence(item.activity);
             const stopKey = `s_${i}`;
-            const status = liveDoc?.stopStates[stopKey];
+            const manualStatus = liveDoc?.stopStates[stopKey];
+            const { effectiveStatus, isAutoDone, isInProgress } = resolveAutoStopStatus(t?.ts, manualStatus, nowMs);
             return (
-              <div className={`ms-row${item.isHighlight ? ' next' : ''}`} key={i} style={{ gridTemplateColumns: '68px minmax(0,1fr) auto', alignItems: 'start' }}>
-                <span className="t">
-                  {t?.clock || item.time}
+              <div
+                className={`ms-row${isInProgress || item.isHighlight ? ' next' : ''}`}
+                key={i}
+                style={{
+                  gridTemplateColumns: '68px minmax(0,1fr) auto',
+                  alignItems: 'start',
+                  borderLeft: isInProgress ? '2px solid #52d9e6' : undefined,
+                  paddingLeft: isInProgress ? 10 : undefined
+                }}
+              >
+                <span className="t" style={isInProgress ? { color: '#52d9e6' } : undefined}>
+                  {(!t?.approximate && t?.clock) || item.time}
                   {t && <span className={`z ${ZONE_CLASS[t.zone]}`}>{ZONE_CITY[t.zone]}</span>}
                 </span>
-                <p className={status === 'skipped' ? 'opacity-50 line-through' : ''}>
+                <p className={effectiveStatus === 'skipped' ? 'opacity-50 line-through' : ''}>
                   <strong style={{ fontWeight: 600 }}>{lead}</strong>
                   {rest ? ` ${rest}` : ''}
                   {item.notes && <span className="ms-mute" style={{ display: 'block', marginTop: 2, fontSize: 14 }}>{item.notes}</span>}
                 </p>
-                <StopStatusButton status={status} label={lead} onCycle={() => void cycleStopStatus(day.id, stopKey)} />
+                <StopStatusButton
+                  status={effectiveStatus}
+                  isAuto={isAutoDone}
+                  inProgress={isInProgress}
+                  label={lead}
+                  onCycle={() => void cycleStopStatus(day.id, stopKey)}
+                />
               </div>
             );
           })}
@@ -142,6 +165,7 @@ export const ItineraryView: React.FC<ItineraryViewProps> = ({ onViewOnMap, focus
   const [activePhase, setActivePhase] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [openDayId, setOpenDayId] = useState<number | null>(null);
+  const { swipeProps, animClass, animKey } = useSwipeTabs(PHASE_IDS, activePhase, setActivePhase, { disabled: openDayId !== null });
   const { byDay } = useItineraryLive();
 
   // Arrivo da un altro tab (es. galleria): apre la pagina del giorno richiesto
@@ -190,7 +214,7 @@ export const ItineraryView: React.FC<ItineraryViewProps> = ({ onViewOnMap, focus
   }
 
   return (
-    <div>
+    <div {...swipeProps}>
       {/* Periodo: schede di testo, sottolineatura nel colore della fase */}
       <div className="ms-seg" role="tablist" aria-label="Periodo" style={{ margin: '-20px -20px 0', padding: '0 20px' }}>
         {PHASES.map((ph) => {
@@ -214,15 +238,16 @@ export const ItineraryView: React.FC<ItineraryViewProps> = ({ onViewOnMap, focus
       <label className="ms-find" style={{ marginTop: 12 }}>
         <Search aria-hidden />
         <input
-          type="text"
-          placeholder="Cerca attività, pocha, DMZ"
+          type="search"
+          enterKeyHint="search"
+          placeholder="Cerca nell’itinerario"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           aria-label="Cerca nell'itinerario"
         />
       </label>
 
-      <div key={activePhase} className="motion-itinerary-filtered" style={{ marginTop: 8 }}>
+      <div key={animKey} className={`motion-itinerary-filtered ${animClass}`} style={{ marginTop: 8 }}>
         {filteredDays.map((day) => {
           const tone = PHASE_COLOR[day.phase] ?? 'var(--ms-accent)';
           const isToday = todayId === day.id;

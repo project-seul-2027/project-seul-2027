@@ -31,17 +31,84 @@ export interface TimedDay {
 const SLOT_HOURS: Record<string, [number, number]> = {
   'mattina presto': [6, 0],
   mattina: [9, 0],
+  giorno: [10, 30],
   pomeriggio: [14, 0],
   sera: [19, 0]
 };
 
-export function timeDay(day: ItineraryDay): TimedDay {
-  const items: TimedItem[] = [];
-  let passedKr = false;
-  let prev = -Infinity;
-  const baseDay = DAY0_UTC + day.id * 86_400_000;
+const HOUR_MS = 3_600_000;
+const MIN_MS = 60_000;
 
-  (day.schedule ?? []).forEach((item) => {
+export type AutoStopPhase = 'upcoming' | 'in_progress' | 'auto_done';
+
+export interface AutoStopResolution {
+  /** Stato effettivo (manuale se presente, altrimenti 'done' dopo 60 min dall'orario) */
+  effectiveStatus: 'done' | 'skipped' | 'moved' | undefined;
+  /** true se lo stato 'done' deriva dal superamento automatico di 60 min */
+  isAutoDone: boolean;
+  /** true se sono passati tra 0 e < 60 min dall'orario pianificato e non è ancora stata segnata */
+  isInProgress: boolean;
+  phase: AutoStopPhase;
+}
+
+/**
+ * Risolve lo stato automatico di una tappa:
+ * - Se l'utente ha già impostato uno stato manuale (done/skipped/moved), prevale sempre quello.
+ * - Altrimenti, tra 0 e < 60 min dall'orario pianificato è "in corso".
+ * - Da 60 min in poi dopo l'orario pianificato viene contrassegnata di default come "fatta".
+ */
+export function resolveAutoStopStatus(
+  scheduledTs: number | undefined,
+  manualStatus: 'done' | 'skipped' | 'moved' | undefined,
+  nowMs: number
+): AutoStopResolution {
+  if (manualStatus) {
+    return {
+      effectiveStatus: manualStatus,
+      isAutoDone: false,
+      isInProgress: false,
+      phase: manualStatus === 'done' ? 'auto_done' : 'upcoming'
+    };
+  }
+  if (scheduledTs == null || !Number.isFinite(scheduledTs)) {
+    return { effectiveStatus: undefined, isAutoDone: false, isInProgress: false, phase: 'upcoming' };
+  }
+  const elapsed = nowMs - scheduledTs;
+  if (elapsed >= HOUR_MS) {
+    return { effectiveStatus: 'done', isAutoDone: true, isInProgress: false, phase: 'auto_done' };
+  }
+  if (elapsed >= 0) {
+    return { effectiveStatus: undefined, isAutoDone: false, isInProgress: true, phase: 'in_progress' };
+  }
+  return { effectiveStatus: undefined, isAutoDone: false, isInProgress: false, phase: 'upcoming' };
+}
+
+/** Estrae il primo orario HH:MM plausibile dalla descrizione quando `item.time` non lo specifica. */
+function inferClockFromText(item: ScheduleItem): [number, number] | null {
+  const timeLabel = item.time.trim().toLowerCase();
+  // Parole puramente relative ("Prima", "Poi", "Dopo") vanno ancorate tra le tappe adiacenti
+  if (timeLabel === 'prima' || timeLabel === 'poi' || timeLabel === 'dopo') return null;
+  const text = `${item.summary ?? ''} ${item.activity}`;
+  const m = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2])];
+}
+
+export function timeDay(day: ItineraryDay): TimedDay {
+  const baseDay = DAY0_UTC + day.id * 86_400_000;
+  let passedKr = false;
+
+  interface DraftItem {
+    item: ScheduleItem;
+    zone: Zone;
+    clock: string;
+    approximate: boolean;
+    /** true se l'orario è stato ricavato esplicitamente o da slot noto */
+    anchored: boolean;
+    ts: number;
+  }
+
+  const drafts: DraftItem[] = (day.schedule ?? []).map((item) => {
     // Giorno 1: gli orari senza etichetta prima di "11:40 (Seul)" sono cinesi.
     // Giorno 18: gli orari senza etichetta (dopo l'arrivo) sono cinesi.
     if (/\(seul\)/i.test(item.time)) passedKr = true;
@@ -55,34 +122,102 @@ export function timeDay(day: ItineraryDay): TimedDay {
 
     const m = item.time.match(/(\d{1,2}):(\d{2})/);
     const slot = SLOT_HOURS[item.time.trim().toLowerCase()];
-    let h: number;
-    let min: number;
-    let approximate = false;
-    if (m) {
-      h = Number(m[1]);
-      min = Number(m[2]);
-    } else if (slot) {
-      [h, min] = slot;
-      approximate = true;
-    } else {
-      h = NaN;
-      min = 0;
-      approximate = true;
-    }
+    const inferred = !m && !slot ? inferClockFromText(item) : null;
     const nextDay = /\(20 mar\)/i.test(item.time) ? 86_400_000 : 0;
-    let ts: number;
-    if (Number.isNaN(h)) {
-      ts = prev === -Infinity ? baseDay + (8 - OFFSET_H[zone]) * 3_600_000 : prev + 60_000;
-    } else {
-      ts = baseDay + nextDay + (h - OFFSET_H[zone]) * 3_600_000 + min * 60_000;
+
+    if (m) {
+      const h = Number(m[1]);
+      const min = Number(m[2]);
+      return {
+        item,
+        zone,
+        clock: `${String(h).padStart(2, '0')}:${m[2]}`,
+        approximate: false,
+        anchored: true,
+        ts: baseDay + nextDay + (h - OFFSET_H[zone]) * HOUR_MS + min * MIN_MS
+      };
     }
-    if (ts < prev) ts = prev + 60_000;
+    if (inferred) {
+      const [h, min] = inferred;
+      return {
+        item,
+        zone,
+        clock: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`,
+        approximate: true,
+        anchored: true,
+        ts: baseDay + nextDay + (h - OFFSET_H[zone]) * HOUR_MS + min * MIN_MS
+      };
+    }
+    if (slot) {
+      const [h, min] = slot;
+      return {
+        item,
+        zone,
+        clock: '',
+        approximate: true,
+        anchored: true,
+        ts: baseDay + nextDay + (h - OFFSET_H[zone]) * HOUR_MS + min * MIN_MS
+      };
+    }
+    return {
+      item,
+      zone,
+      clock: '',
+      approximate: true,
+      anchored: false,
+      ts: NaN
+    };
+  });
+
+  // Passata 2: ancora le tappe senza orario (es. "Prima", "Chi arriva in aereo", "Poi", "Dopo")
+  // tra l'ancora precedente e quella successiva rispettando l'ordine dell'itinerario.
+  for (let i = 0; i < drafts.length; i++) {
+    if (drafts[i].anchored) continue;
+    let prevTs = -Infinity;
+    for (let p = i - 1; p >= 0; p--) {
+      if (Number.isFinite(drafts[p].ts)) {
+        prevTs = drafts[p].ts;
+        break;
+      }
+    }
+    let nextTs = Infinity;
+    for (let n = i + 1; n < drafts.length; n++) {
+      if (drafts[n].anchored && Number.isFinite(drafts[n].ts)) {
+        nextTs = drafts[n].ts;
+        break;
+      }
+    }
+
+    if (prevTs !== -Infinity && nextTs !== Infinity) {
+      // Es. "Chi arriva in aereo" tra 08:25 e 10:00 -> punto intermedio (09:12)
+      drafts[i].ts = prevTs < nextTs ? Math.round((prevTs + nextTs) / 2) : prevTs + MIN_MS;
+    } else if (nextTs !== Infinity) {
+      // Es. "Prima" prima di 08:25 -> 30 min prima
+      drafts[i].ts = nextTs - 30 * MIN_MS;
+    } else if (prevTs !== -Infinity) {
+      // Es. "Dopo" in fondo alla giornata -> 90 min dopo
+      drafts[i].ts = prevTs + 90 * MIN_MS;
+    } else {
+      drafts[i].ts = baseDay + (9 - OFFSET_H[drafts[i].zone]) * HOUR_MS;
+    }
+  }
+
+  let prev = -Infinity;
+  const items: TimedItem[] = drafts.map((d) => {
+    let ts = d.ts;
+    if (ts < prev) ts = prev + MIN_MS;
     prev = ts;
-    items.push({ item, ts, zone, clock: m ? `${String(Number(m[1])).padStart(2, '0')}:${m[2]}` : '', approximate });
+    return {
+      item: d.item,
+      ts,
+      zone: d.zone,
+      clock: d.clock,
+      approximate: d.approximate
+    };
   });
 
   const startTs = items.length ? items[0].ts : baseDay;
-  const endTs = items.length ? items[items.length - 1].ts + 3 * 3_600_000 : baseDay + 86_400_000;
+  const endTs = items.length ? items[items.length - 1].ts + 3 * HOUR_MS : baseDay + 86_400_000;
   return { day, items, startTs, endTs };
 }
 

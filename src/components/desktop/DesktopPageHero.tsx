@@ -20,6 +20,7 @@ export const PAGE_HERO: Record<string, { label: string; title: string; color: st
   recap: { label: 'Gruppo · diario e capsula del tempo', title: 'Ricordi', color: ACCENT },
   gallery: { label: 'Gruppo · foto e video', title: 'Galleria', color: ACCENT },
   places: { label: 'Gruppo · posti preferiti', title: 'Luoghi', color: ACCENT },
+  feedback: { label: 'Gruppo · sondaggi e idee sull’app', title: 'Feedback', color: ACCENT },
   wallet: { label: 'Wallet · sempre pronti, anche offline', title: 'Biglietti', color: ACCENT },
   sos: { label: 'Strumenti · emergenze', title: 'SOS', color: ACCENT },
   show: { label: 'Strumenti · frasi utili', title: 'In coreano', color: ACCENT },

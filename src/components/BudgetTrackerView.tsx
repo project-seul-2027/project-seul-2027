@@ -9,8 +9,8 @@ import {
 import { FoldText } from './mobile/FoldText';
 import { MobilePreventivo } from './mobile/MobilePreventivo';
 import { useMediaQuery } from '../pwa';
-import { ACCOMMODATIONS, formatAccommodationEur, priceAccommodation } from '../data/tripData';
-import { accommodationPriceService, type PriceOverrides } from '../services/accommodationPriceService';
+import { formatAccommodationEur } from '../data/tripData';
+import { useAccommodationCatalog } from '../services/accommodationCatalog';
 
 export const BudgetTrackerView: React.FC = () => {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -23,15 +23,7 @@ export const BudgetTrackerView: React.FC = () => {
   // Currency Converter state
   const [convertAmount, setConvertAmount] = useState<number>(10000);
   const [convertFrom, setConvertFrom] = useState<'KRW' | 'EUR' | 'CNY'>('KRW');
-  const [accommodationPrices, setAccommodationPrices] = useState<PriceOverrides>({});
-
-  useEffect(
-    () => accommodationPriceService.watch(setAccommodationPrices, (err) => console.warn('Prezzi alloggi non leggibili nel preventivo:', err)),
-    []
-  );
-  const accommodations = ACCOMMODATIONS.map((acc) =>
-    accommodationPrices[acc.id] != null ? priceAccommodation(acc, accommodationPrices[acc.id]) : acc
-  );
+  const { available: accommodations, error: catalogError } = useAccommodationCatalog();
   const euro = formatAccommodationEur;
 
   // Fetch live exchange rates on mount
@@ -59,6 +51,10 @@ export const BudgetTrackerView: React.FC = () => {
     setRates(updated);
     setIsLoadingRates(false);
   };
+
+  if (catalogError || accommodations.length === 0) {
+    return <p role="status" className="p-5">{catalogError || 'Nessun alloggio disponibile per calcolare il preventivo.'}</p>;
+  }
 
   if (!isDesktop) {
     return (

@@ -38,6 +38,57 @@
         #splash .sp-icon { animation: sp-fade 0.25s ease both; }
         @keyframes sp-fade { from { opacity: 0; } to { opacity: 1; } }
       }
+      #splash .sp-trip { display: none; }
+      @media (max-width: 1023px) {
+        #splash { background: #0a1119; transition-duration: .28s; }
+        #splash .sp-plane { display: none; }
+        #splash .sp-stage {
+          width: min(280px, 90vw);
+          height: auto;
+          display: grid;
+          justify-items: center;
+          gap: 14px;
+        }
+        #splash .sp-icon {
+          position: static;
+          width: clamp(62px, 10svh, 90px);
+          height: auto;
+          animation: none;
+        }
+        #splash .sp-trip {
+          display: grid;
+          width: 100%;
+          text-align: center;
+          color: #f0f5fc;
+          font: 700 34px/1.1 Outfit, sans-serif;
+          letter-spacing: -.035em;
+        }
+        #splash .sp-route { width: 100%; margin-top: 20px; }
+        #splash .sp-cities {
+          font: 600 13px 'Plus Jakarta Sans', sans-serif;
+          fill: #b7c9dc;
+          letter-spacing: 0;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          #splash .sp-arrival { animation: sp-pulse 1.8s ease-out infinite; transform-origin: 248px 42px; }
+          @supports (offset-path: path('M0 0 L1 1')) {
+            #splash .sp-flight {
+              transform: none;
+              offset-path: path('M32 42 Q140 -18 248 42');
+              offset-anchor: 0 0;
+              transform-box: view-box;
+              animation: sp-cross 1.45s cubic-bezier(.22,.6,.3,1) both;
+            }
+            #splash .sp-progress { animation: sp-draw 1.45s cubic-bezier(.22,.6,.3,1) both; }
+            @keyframes sp-cross { from { offset-distance: 8%; } to { offset-distance: 88%; } }
+            @keyframes sp-draw { from { stroke-dashoffset: 92; } to { stroke-dashoffset: 12; } }
+          }
+          @keyframes sp-pulse { from { transform: scale(.65); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          #splash { transition: none; }
+        }
+      }
     </style>
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <script>
@@ -82,12 +133,29 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/20 selection:text-cyan-200">
     <div id="splash" aria-hidden="true">
       <div class="sp-stage">
         <img class="sp-icon" src="./splash/app-mark.png" alt="" draggable="false" />
+        <div class="sp-trip">
+          Seul 2027
+          <svg class="sp-route" viewBox="0 0 280 76" fill="none">
+            <path d="M32 42 Q140 -18 248 42" stroke="#648099" stroke-dasharray="2 5" stroke-linecap="round"/>
+            <path class="sp-progress" d="M32 42 Q140 -18 248 42" pathLength="100" stroke="#52d9e6" stroke-width="1.5" stroke-dasharray="100" stroke-dashoffset="50"/>
+            <circle cx="32" cy="42" r="3.5" fill="#52d9e6"/>
+            <circle cx="248" cy="42" r="3.5" fill="#52d9e6"/>
+            <circle class="sp-arrival" cx="248" cy="42" r="7" stroke="#52d9e6" opacity=".4"/>
+            <g class="sp-flight" transform="translate(140 12)">
+              <path d="M13 0 Q13 -2 9 -2 H4 L-3 -11 H-6 L-3 -2 L-9 -1.5 L-12 -5 H-14 L-12 0 L-14 5 H-12 L-9 1.5 L-3 2 L-6 11 H-3 L4 2 H9 Q13 2 13 0" fill="#52d9e6" stroke="#0a1119" stroke-width="3" paint-order="stroke"/>
+            </g>
+            <g class="sp-cities" text-anchor="middle">
+              <text x="32" y="69">Milano</text>
+              <text x="248" y="69">Seul</text>
+            </g>
+          </svg>
+        </div>
       </div>
       <div class="sp-plane">
         <div class="sp-trail"></div>
@@ -102,16 +170,21 @@
         var root = document.getElementById('splash');
         if (!root) return;
         var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var appReady = false, animDone = false, finished = false;
+        var mobile = window.matchMedia('(max-width: 1023px)').matches;
+        var appReady = false, animDone = mobile, finished = false;
         function finish() {
           if (finished || !appReady || !animDone) return;
           finished = true;
           root.classList.add('sp-out');
           setTimeout(function () { root.parentNode && root.parentNode.removeChild(root); }, 480);
         }
-        window.__hideSplash = function () { appReady = true; finish(); };
-        setTimeout(function () { animDone = true; finish(); }, reduce ? 350 : 2000);
-        setTimeout(function () { window.__hideSplash(); }, 9000);
+        window.__hideSplash = function (authReady) {
+          if (mobile !== Boolean(authReady)) return;
+          appReady = true;
+          finish();
+        };
+        if (!mobile) setTimeout(function () { animDone = true; finish(); }, reduce ? 350 : 2000);
+        setTimeout(function () { window.__hideSplash(mobile); }, 9000);
       })();
     </script>
     <div id="root"></div>

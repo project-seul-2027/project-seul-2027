@@ -21,7 +21,7 @@ import { MobileOggi } from './mobile/MobileOggi';
 import { DailyRecap } from './DailyRecap';
 import { CapsuleNudge } from './CapsuleNudge';
 import {
-  TIMED_DAYS, locateNow, formatCountdown, formatInZone, msFromDayAndClock, zoneLabel, zoneOfDay
+  TIMED_DAYS, locateNow, resolveAutoStopStatus, formatCountdown, formatInZone, msFromDayAndClock, zoneLabel, zoneOfDay
 } from '../utils/tripClock';
 import {
   TRIP_REMINDERS, REMINDER_AUDIENCE_LABEL, buildIcs, reminderApplies, saveIcsFile
@@ -152,6 +152,12 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
   const { homeDoc: seoulHome } = useSeoulHome();
   const homeId = seoulHome.confirmedAccId ?? user?.accommodationPreference ?? 'acc_c';
   const home = ACCOMMODATIONS.find((a) => a.id === homeId) ?? ACCOMMODATIONS[2];
+
+  useEffect(() => {
+    if (sessionStorage.getItem('ready-widget-home') !== '1') return;
+    sessionStorage.removeItem('ready-widget-home');
+    onRoute(home.id);
+  }, [home.id, onRoute]);
 
   const { byDay: liveByDay } = useItineraryLive();
   const liveDay = liveByDay[day.id];
@@ -586,9 +592,10 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
         <ol className="mt-3 relative">
           {items.map((it, i) => {
             const past = i < where.currentIndex;
-            const status = liveDay?.stopStates[`s_${i}`];
+            const manualStatus = liveDay?.stopStates[`s_${i}`];
+            const { effectiveStatus: status, isAutoDone, isInProgress } = resolveAutoStopStatus(it.ts, manualStatus, now);
             if (past && !showPast && status !== 'moved') return null;
-            const isNow = i === where.currentIndex && status !== 'skipped';
+            const isNow = (isInProgress || i === where.currentIndex) && status !== 'skipped' && status !== 'done';
             const isNext = i === effectiveNextIndex && status !== 'skipped';
             const label = briefOf(it.item);
             return (
@@ -601,12 +608,12 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className={`text-xs font-mono font-bold tabular-nums ${isNow ? 'text-cyan-300' : isNext ? 'text-amber-300' : 'text-slate-400'}`}>{timeLabel(it.item.time)}</span>
-                      {isNow && <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-950 bg-cyan-400 rounded px-1.5 py-0.5">ora</span>}
-                      {isNext && <span className="text-[9px] font-bold uppercase tracking-wider text-amber-950 bg-amber-400 rounded px-1.5 py-0.5">poi</span>}
+                      {isNow && <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-950 bg-cyan-400 rounded px-1.5 py-0.5">in corso</span>}
+                      {isNext && !isNow && <span className="text-[9px] font-bold uppercase tracking-wider text-amber-950 bg-amber-400 rounded px-1.5 py-0.5">poi</span>}
                     </div>
                     <div className={`text-[13px] leading-snug ${status === 'skipped' ? 'line-through text-slate-400' : isNow ? 'text-white font-semibold' : 'text-slate-300'}`}>{label}{it.item.summary && it.item.summary !== it.item.activity && (<details className="mt-1 text-[12px] text-slate-400"><summary className="cursor-pointer select-none text-cyan-300/90">Dettagli</summary><p className="mt-1 leading-relaxed">{it.item.activity}</p></details>)}</div>
                   </div>
-                  <StopStatusButton status={status} label={label} onCycle={() => void cycleStopStatus(day.id, `s_${i}`)} />
+                  <StopStatusButton status={status} isAuto={isAutoDone} inProgress={isInProgress} label={label} onCycle={() => void cycleStopStatus(day.id, `s_${i}`)} />
                 </div>
               </li>
             );
@@ -799,9 +806,10 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
         <ol className="mt-4" style={{ borderBottom: RULE }}>
           {items.map((it, i) => {
             const past = i < where.currentIndex;
-            const status = liveDay?.stopStates[`s_${i}`];
+            const manualStatus = liveDay?.stopStates[`s_${i}`];
+            const { effectiveStatus: status, isAutoDone, isInProgress } = resolveAutoStopStatus(it.ts, manualStatus, now);
             if (past && !showPast && status !== 'moved') return null;
-            const isNow = i === where.currentIndex && status !== 'skipped';
+            const isNow = (isInProgress || i === where.currentIndex) && status !== 'skipped' && status !== 'done';
             const isNext = i === effectiveNextIndex && status !== 'skipped';
             const label = briefOf(it.item);
             return (
@@ -809,8 +817,8 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
                 <span style={{ ...DISP, fontSize: 20, fontVariantNumeric: 'tabular-nums', color: isNow ? '#00C5E8' : isNext ? '#FBBF24' : '#60A5FA' }}>{timeLabel(it.item.time)}</span>
                 <div className={`text-[16px] leading-snug ${status === 'skipped' ? 'line-through text-slate-400' : isNow ? 'font-bold' : 'font-medium text-slate-200'}`}>{label}{it.item.summary && it.item.summary !== it.item.activity && (<details className="mt-1.5 text-[14px] text-app-muted"><summary className="cursor-pointer select-none text-app-accent">Dettagli</summary><p className="mt-1.5 leading-relaxed">{it.item.activity}</p></details>)}</div>
                 <div className="flex items-center gap-2.5">
-                  {(isNow || isNext) && <span style={{ ...MONO, color: isNow ? '#00C5E8' : '#FBBF24' }}>{isNow ? 'ora' : 'poi'}</span>}
-                  <StopStatusButton status={status} label={label} onCycle={() => void cycleStopStatus(day.id, `s_${i}`)} />
+                  {(isNow || (isNext && !isNow)) && <span style={{ ...MONO, color: isNow ? '#00C5E8' : '#FBBF24' }}>{isNow ? 'in corso' : 'poi'}</span>}
+                  <StopStatusButton status={status} isAuto={isAutoDone} inProgress={isInProgress} label={label} onCycle={() => void cycleStopStatus(day.id, `s_${i}`)} />
                 </div>
               </li>
             );

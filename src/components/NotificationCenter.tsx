@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, BellRing, CalendarClock, LifeBuoy, MapPin, Moon, Plane, Trash2, Users, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { ACCOMMODATIONS, MAP_LOCATIONS } from '../data/tripData';
+import { rainPlan } from '../utils/travelPhase';
+import { ACCOMMODATIONS, ITINERARY_DAYS, MAP_LOCATIONS } from '../data/tripData';
 import { haversineMeters } from '../data/metroRouter';
 import { isSlot } from '../types/expenses';
 import type { TravelerSlotId } from '../shared/travelerProfile';
@@ -64,16 +65,36 @@ export const TripNotifierEngine: React.FC = () => {
         const msg = alertMessage(a, now);
         void notifyLocal({ id: a.id, category: a.category, title: msg.title, body: msg.body });
       }
+      if (prefs.schedule && !(prefs.quiet && isQuietHour(now))) {
+        try {
+          const forecast=JSON.parse(localStorage.getItem('seul:next-rain') || 'null');
+          const tomorrow=new Date(now+33*3600000).getUTCDate();
+          const day=ITINERARY_DAYS.find(d=>d.id===tomorrow-1);
+          const outdoor=day?.schedule?.find(({activity})=>/parco|passeggiata|trekking|escursione|sentiero|all.aperto/i.test(activity));
+          if (forecast && outdoor && rainPlan(now,forecast,true)) {
+            void notifyLocal({id:'rain-'+forecast.date,category:'schedule',title:`Domani a Seul · pioggia al ${forecast.probability}%`,
+              body:`Controlla il programma per «${(outdoor.summary || outdoor.activity).slice(0,75)}».`,route:'itinerary'});
+          }
+        } catch { /* No usable local forecast. */ }
+      }
       // Ora di partire per un ritrovo
       for (const m of upcomingMeetups(gl.meetups, now)) {
         if (m.answers[me] === 'no' || m.at < now) continue;
         const dep = departureFor(m, gl.myPos ?? h);
-        if (!dep || now < dep.leaveAt) continue;
+        if (!dep) continue;
+        const origin = gl.myPos ? 'dalla posizione rilevata' : 'dall’alloggio';
+        if (now < dep.leaveAt) {
+          if (dep.leaveAt-now <= 15*60000 && !(prefs.quiet && isQuietHour(now))) {
+            void notifyLocal({id:'prepare-'+m.id+'-'+m.at,category:'group',title:m.label+' · parti alle '+seoulClock(dep.leaveAt),
+              body:`Circa ${dep.travel} min ${origin}, più 5 min di margine. Ora di Seul.`});
+          }
+          continue;
+        }
         void notifyLocal({
           id: `dep-${m.id}`,
           category: 'group',
           title: 'È ora di partire per il ritrovo',
-          body: `${m.label} alle ${seoulClock(m.at)} · circa ${dep.travel} min da dove sei (stima)`
+          body: `${m.label} alle ${seoulClock(m.at)} · circa ${dep.travel} min ${origin} (stima)`
         });
       }
     };
@@ -90,13 +111,13 @@ export const TripNotifierEngine: React.FC = () => {
   if (!toast) return null;
   const Icon = CAT_ICON[toast.category];
   return createPortal(
-    <div role="status" className="fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[10003] w-[min(92vw,26rem)] px-4 py-3 rounded-2xl bg-slate-100 text-slate-950 shadow-2xl flex items-start gap-3" data-testid="notify-toast">
-      <Icon className="w-5 h-5 shrink-0 mt-0.5 text-cyan-700" />
-      <div className="min-w-0 flex-1">
+    <div role="status" className="fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[10003] w-[min(92vw,26rem)] px-4 py-3 rounded-2xl bg-[#152231] text-[#eaf0f6] shadow-2xl flex items-start gap-3" data-testid="notify-toast">
+      <Icon className="w-5 h-5 shrink-0 mt-0.5 text-[#52d9e6]" />
+      <button type="button" className="min-w-0 flex-1 text-left" onClick={()=>{ requestOpenPage(toast.route ?? DEFAULT_ROUTE[toast.category]); setToast(null); }}>
         <p className="text-sm font-bold leading-tight">{toast.title}</p>
-        <p className="text-xs text-slate-700 mt-0.5 leading-snug">{toast.body}</p>
-      </div>
-      <button type="button" onClick={() => setToast(null)} className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-500" aria-label="Chiudi"><X className="w-4 h-4" /></button>
+        <p className="text-[13px] text-[#b8c8db] mt-1 leading-snug">{toast.body}</p>
+      </button>
+      <button type="button" onClick={() => setToast(null)} className="min-h-11 min-w-11 flex items-center justify-center text-[#b8c8db]" aria-label="Chiudi"><X className="w-4 h-4" /></button>
     </div>,
     document.body
   );
@@ -162,8 +183,8 @@ const Panel: React.FC<{ onClose: () => void } & HeroOpt> = ({ onClose, heroEnabl
     setTestingPush(true);
     setPushTestResult(null);
     try {
-      const result = await sendPushTest();
-      setPushTestResult(`Firebase ha accettato ${result.accepted} dispositivo${result.accepted === 1 ? '' : 'i'}.`);
+      await sendPushTest();
+      setPushTestResult('Prova inviata a questo dispositivo.');
     } catch {
       setPushTestResult('Test non riuscito. Verifica che le notifiche siano attive.');
     } finally {
@@ -280,7 +301,7 @@ const Panel: React.FC<{ onClose: () => void } & HeroOpt> = ({ onClose, heroEnabl
             <button type="button" onClick={() => void test()} disabled={testingPush} className="nc-test w-full min-h-[44px] rounded-xl bg-slate-800 text-slate-200 text-sm font-semibold disabled:opacity-60" data-testid="notify-test">
               {testingPush ? 'Invio in corso…' : 'Prova una notifica reale'}
             </button>
-            {pushTestResult && <p className="text-[11px] text-slate-400" role="status">{pushTestResult}</p>}
+            {pushTestResult && <p className="text-sm leading-snug text-slate-300" role="status">{pushTestResult}</p>}
           </section>
         </div>
       </div>

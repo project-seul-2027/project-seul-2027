@@ -37,8 +37,50 @@ service cloud.firestore {
       return value is string && value.size() <= max;
     }
 
+    function catalogPath(id) {
+      return /databases/$(database)/documents/accommodationCatalog/$(id);
+    }
+
+    function importedId(id) {
+      return id is string && id.matches('^[A-Za-z0-9]{20}$');
+    }
+
+    function canManageAccommodations() {
+      return isParticipant()
+        && get(/databases/$(database)/documents/slots/t1).data.uid == request.auth.uid;
+    }
+
     function validVote(value) {
-      return value == null || value in accommodations();
+      return value == null || (
+        (value in accommodations() || importedId(value))
+        && (exists(catalogPath(value))
+          ? get(catalogPath(value)).data.status == 'available'
+          : value in accommodations())
+      );
+    }
+
+    function validImportedListing(listing) {
+      return listing is map
+        && listing.keys().hasOnly(['url', 'name', 'district', 'notes', 'total', 'coverUrl'])
+        && shortString(listing.url, 300)
+        && listing.url.matches('^https://((www[.])?airbnb[.](com|it|co[.]uk|fr|de|es)/rooms/[0-9]+|stay[.]enko[.]kr/house/[a-fA-F0-9-]+)$')
+        && shortString(listing.name, 120) && listing.name.size() > 0
+        && shortString(listing.district, 100) && listing.district.size() > 0
+        && shortString(listing.notes, 1800)
+        && shortString(listing.get('coverUrl', ''), 1000)
+        && listing.get('coverUrl', '').matches('^(https://[^/@ ]+(/[^ ]*)?)?$')
+        && listing.total is number && listing.total > 0 && listing.total <= 20000;
+    }
+
+    match /accommodationCatalog/{accId} {
+      allow read: if isParticipant();
+      allow create, update: if canManageAccommodations()
+        && request.resource.data.keys().hasOnly(['status', 'listing', 'createdAt'])
+        && request.resource.data.get('createdAt', 0) is number
+        && request.resource.data.status in ['available', 'unavailable', 'removed']
+        && ((accId in accommodations() && !('listing' in request.resource.data))
+          || (importedId(accId) && validImportedListing(request.resource.data.listing)));
+      allow delete: if false;
     }
 
     // Lista dei partecipanti: nessuno la legge o la scrive dall'app (si gestisce in console)
@@ -53,7 +95,8 @@ service cloud.firestore {
         && request.resource.data.id == uid
         && request.resource.data.email == request.auth.token.email.lower()
         && request.resource.data.size() <= 40
-        && validVote(request.resource.data.get('accommodationPreference', null))
+        && (validVote(request.resource.data.get('accommodationPreference', null))
+          || request.resource.data.get('accommodationPreference', null) == resource.data.get('accommodationPreference', null))
         && (!('customAvatar' in request.resource.data) || shortString(request.resource.data.customAvatar, 150000));
     }
 
@@ -122,8 +165,8 @@ service cloud.firestore {
     match /accommodationPrices/{accId} {
       allow read: if isParticipant();
       allow create, update: if isParticipant()
-        && accId in accommodations()
-        && get(/databases/$(database)/documents/slots/t1).data.uid == request.auth.uid
+        && (accId in accommodations() || (importedId(accId) && exists(catalogPath(accId))))
+        && canManageAccommodations()
         && request.resource.data.keys().hasOnly(['totalEur17Nights', 'updatedAt'])
         && request.resource.data.totalEur17Nights is number
         && request.resource.data.totalEur17Nights > 0
@@ -134,6 +177,12 @@ service cloud.firestore {
 
     // Puntualità dei voli: la scrive solo lo script programmato (account di servizio), la legge tutto il gruppo
     match /flightStats/{flightId} {
+      allow read: if isParticipant();
+      allow write: if false;
+    }
+
+    // Puntualità dei treni (1 marzo): la scrive solo lo script programmato, la legge tutto il gruppo
+    match /trainStats/{trainId} {
       allow read: if isParticipant();
       allow write: if false;
     }
@@ -228,7 +277,8 @@ service cloud.firestore {
         && shortString(request.resource.data.avatarUrl, 150000)
         && shortString(request.resource.data.phone, 25)
         && shortString(request.resource.data.dietaryPreference, 80)
-        && validVote(request.resource.data.accommodationPreference)
+        && (validVote(request.resource.data.accommodationPreference)
+          || request.resource.data.accommodationPreference == resource.data.get('accommodationPreference', null))
         // campi opzionali: solo quelli dichiarati in `shared`, ciascuno con il suo tipo
         && request.resource.data.shared is list
         && request.resource.data.shared.size() <= 11
@@ -741,6 +791,7 @@ service cloud.firestore {
         && request.resource.data.status in ['todo', 'booked']
         && shortString(request.resource.data.reference, 240)
         && shortString(request.resource.data.url, 400)
+      && (request.resource.data.url == '' || request.resource.data.url.matches('https?://.*'))
         && shortString(request.resource.data.createdBy, 60)
         && request.resource.data.updatedAt is number;
       allow delete: if isParticipant();
@@ -776,6 +827,236 @@ service cloud.firestore {
         && shortString(request.resource.data.note, 240)
         && request.resource.data.updatedAt is number;
       allow delete: if isParticipant();
+    }
+
+    // ------------------------------------------------------------------
+    // Feedback: sondaggi UI/UX (solo Posto 1) e bacheca idee di gruppo
+    // ------------------------------------------------------------------
+
+    function isSlot1() {
+      return exists(/databases/$(database)/documents/slots/t1)
+        && get(/databases/$(database)/documents/slots/t1).data.uid == request.auth.uid;
+    }
+
+    function hasMySlot() {
+      return exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && mySlot() in slots();
+    }
+
+    function validPollOption(opt) {
+      return opt is string && opt.size() >= 1 && opt.size() <= 80;
+    }
+
+    function validPollOptions(format, opts) {
+      return opts is list && (
+        format == 'choice'
+          ? (
+            opts.size() >= 2 && opts.size() <= 5
+            && validPollOption(opts[0])
+            && validPollOption(opts[1])
+            && (opts.size() < 3 || validPollOption(opts[2]))
+            && (opts.size() < 4 || validPollOption(opts[3]))
+            && (opts.size() < 5 || validPollOption(opts[4]))
+          )
+          : opts.size() == 0
+      );
+    }
+
+    function validPollResponseValue(format, opts, val) {
+      return (
+          format == 'choice'
+          && val is string
+          && (
+            val == '0'
+            || (val == '1' && opts.size() >= 2)
+            || (val == '2' && opts.size() >= 3)
+            || (val == '3' && opts.size() >= 4)
+            || (val == '4' && opts.size() >= 5)
+          )
+        )
+        || (format == 'rating' && val is int && val >= 1 && val <= 5)
+        || (format == 'verdict' && val is string && val in ['useful', 'meh', 'revise']);
+    }
+
+    function validPollResponseEntry(entry, format, opts) {
+      return entry is map
+        && entry.keys().hasOnly(['value', 'note', 'uid', 'updatedAt'])
+        && entry.keys().hasAll(['value', 'note', 'uid', 'updatedAt'])
+        && validPollResponseValue(format, opts, entry.value)
+        && shortString(entry.note, 280)
+        && shortString(entry.uid, 128) && entry.uid.size() >= 1
+        && entry.updatedAt is int && entry.updatedAt >= 0;
+    }
+
+    function validFeedbackPoll(d) {
+      return d.keys().hasOnly([
+               'kind', 'question', 'area', 'format', 'options', 'minLabel', 'maxLabel',
+               'closed', 'createdBy', 'createdBySlot', 'createdAt', 'updatedAt', 'responses'
+             ])
+        && d.keys().hasAll([
+             'kind', 'question', 'area', 'format', 'options',
+             'closed', 'createdBy', 'createdBySlot', 'createdAt', 'updatedAt', 'responses'
+           ])
+        && d.kind == 'poll'
+        && shortString(d.question, 160) && d.question.size() >= 1
+        && shortString(d.area, 40)
+        && optionalShortString(d, 'minLabel', 40)
+        && optionalShortString(d, 'maxLabel', 40)
+        && d.format in ['choice', 'rating', 'verdict']
+        && validPollOptions(d.format, d.options)
+        && d.closed is bool
+        && shortString(d.createdBy, 128) && d.createdBy.size() >= 1
+        && d.createdBySlot == 't1'
+        && d.createdAt is int && d.createdAt >= 0
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.responses is map
+        && d.responses.size() <= 4
+        && d.responses.keys().hasOnly(slots());
+    }
+
+    function validIdeaComment(c) {
+      return c is map
+        && c.keys().hasOnly(['id', 'slot', 'uid', 'text', 'createdAt'])
+        && c.keys().hasAll(['id', 'slot', 'uid', 'text', 'createdAt'])
+        && shortString(c.id, 60) && c.id.size() >= 1
+        && c.slot in slots()
+        && shortString(c.uid, 128) && c.uid.size() >= 1
+        && shortString(c.text, 280) && c.text.size() >= 1
+        && c.createdAt is int && c.createdAt >= 0;
+    }
+
+    function validFeedbackIdea(d) {
+      return d.keys().hasOnly([
+               'kind', 'title', 'body', 'area', 'status',
+               'createdBy', 'createdBySlot', 'createdAt', 'updatedAt', 'upvotes', 'comments'
+             ])
+        && d.keys().hasAll([
+             'kind', 'title', 'body', 'area', 'status',
+             'createdBy', 'createdBySlot', 'createdAt', 'updatedAt', 'upvotes', 'comments'
+           ])
+        && d.kind == 'idea'
+        && shortString(d.title, 100) && d.title.size() >= 1
+        && shortString(d.body, 500)
+        && shortString(d.area, 40)
+        && d.status in ['open', 'planned', 'done']
+        && shortString(d.createdBy, 128) && d.createdBy.size() >= 1
+        && d.createdBySlot in slots()
+        && d.createdAt is int && d.createdAt >= 0
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.upvotes is map
+        && d.upvotes.size() <= 4
+        && d.upvotes.keys().hasOnly(slots())
+        && (!('t1' in d.upvotes) || d.upvotes.t1 == true)
+        && (!('t2' in d.upvotes) || d.upvotes.t2 == true)
+        && (!('t3' in d.upvotes) || d.upvotes.t3 == true)
+        && (!('t4' in d.upvotes) || d.upvotes.t4 == true)
+        && d.comments is list
+        && d.comments.size() <= 20;
+    }
+
+    match /feedback/{itemId} {
+      allow read: if isParticipant();
+
+      allow create: if isParticipant()
+        && itemId.size() >= 1 && itemId.size() <= 80
+        && (
+          (
+            validFeedbackPoll(request.resource.data)
+            && isSlot1()
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.responses.size() == 0
+          )
+          || (
+            validFeedbackIdea(request.resource.data)
+            && hasMySlot()
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.createdBySlot == mySlot()
+            && request.resource.data.status == 'open'
+            && request.resource.data.comments.size() == 0
+            && (
+              request.resource.data.upvotes.size() == 0
+              || (
+                request.resource.data.upvotes.size() == 1
+                && mySlot() in request.resource.data.upvotes
+                && request.resource.data.upvotes.keys().hasOnly([mySlot()])
+                && request.resource.data.upvotes[mySlot()] == true
+              )
+            )
+          )
+        );
+
+      allow update: if isParticipant()
+        && (
+          (
+            resource.data.kind == 'poll'
+            && request.resource.data.kind == 'poll'
+            // Creation requires empty responses. Only the changed slot needs validation.
+            && request.resource.data.responses is map
+            && request.resource.data.updatedAt >= 0
+            && (
+              (
+                isSlot1()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'updatedAt'])
+                && request.resource.data.closed is bool
+                && request.resource.data.updatedAt is int
+              )
+              || (
+                !resource.data.closed
+                && hasMySlot()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['responses', 'updatedAt'])
+                && request.resource.data.updatedAt is int
+                && request.resource.data.responses.diff(resource.data.responses).affectedKeys().hasOnly([mySlot()])
+                && mySlot() in request.resource.data.responses
+                && validPollResponseEntry(
+                     request.resource.data.responses[mySlot()],
+                     resource.data.format,
+                     resource.data.options
+                   )
+                && request.resource.data.responses[mySlot()].uid == request.auth.uid
+              )
+            )
+          )
+          || (
+            resource.data.kind == 'idea'
+            && request.resource.data.kind == 'idea'
+            && request.resource.data.updatedAt >= 0
+            && request.resource.data.upvotes is map
+            && request.resource.data.comments is list
+            && request.resource.data.updatedAt is int
+            && (
+              (
+                hasMySlot()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'updatedAt'])
+                && request.resource.data.upvotes.diff(resource.data.upvotes).affectedKeys().hasOnly([mySlot()])
+                && (!(mySlot() in request.resource.data.upvotes) || request.resource.data.upvotes[mySlot()] == true)
+              )
+              || (
+                hasMySlot()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'updatedAt'])
+                && request.resource.data.comments.size() == resource.data.comments.size() + 1
+                && request.resource.data.comments.size() <= 20
+                && (
+                  resource.data.comments.size() == 0
+                  || request.resource.data.comments[0:resource.data.comments.size()] == resource.data.comments
+                )
+                && validIdeaComment(request.resource.data.comments[resource.data.comments.size()])
+                && request.resource.data.comments[resource.data.comments.size()].uid == request.auth.uid
+                && request.resource.data.comments[resource.data.comments.size()].slot == mySlot()
+              )
+              || (
+                isSlot1()
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                && request.resource.data.status in ['open', 'planned', 'done']
+              )
+            )
+          )
+        );
+
+      allow delete: if isParticipant()
+        && (
+          (resource.data.kind == 'poll' && isSlot1())
+          || (resource.data.kind == 'idea' && (resource.data.createdBy == request.auth.uid || isSlot1()))
+        );
     }
   }
 }

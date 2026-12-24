@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FLIGHTS_SCHEDULE, BEIJING_TRANSIT_BUDGET, FLIGHTS_BOOKING_URL } from '../data/tripData';
+import { FLIGHTS_SCHEDULE, BEIJING_TRANSIT_BUDGET, FLIGHTS_BOOKING_URL, MARCH_1_TRANSFERS } from '../data/tripData';
 import { 
   Plane, Clock, MapPin, AlertTriangle, ShieldCheck, 
   CreditCard, Wifi, Thermometer, Luggage, CheckCircle2, ChevronRight, FileText, ExternalLink, Users, ShoppingBag
@@ -7,11 +7,18 @@ import {
 import { FoldText } from './mobile/FoldText';
 import { useMediaQuery } from '../pwa';
 import { MobileVoli } from './mobile/MobileVoli';
+import { MobileMalpensa } from './mobile/MobileMalpensa';
 import { FlightReliability, LegStatsToggle } from './FlightReliability';
+import { TrainReliability } from './TrainReliability';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
 import './mobile/mobile.css';
 
+type FlightTab = 'flights' | 'beijing_guide' | 'malpensa';
+const FLIGHT_TABS: FlightTab[] = ['flights', 'beijing_guide', 'malpensa'];
+
 export const FlightsAndLayoverView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'flights' | 'beijing_guide' | 'malpensa'>('flights');
+  const [activeTab, setActiveTab] = useState<FlightTab>('flights');
+  const { swipeProps, animClass, animKey } = useSwipeTabs(FLIGHT_TABS, activeTab, setActiveTab);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const desktopTabs: [typeof activeTab, string][] = [
@@ -146,7 +153,7 @@ export const FlightsAndLayoverView: React.FC = () => {
 
 
   return (
-    <div className="space-y-6">
+    <div {...swipeProps} className="space-y-6">
       {/* Navigation Sub-Tabs & Direct GoToGate Action */}
       {isDesktop ? desktopNav : (
         <div className="ms-seg" role="tablist" aria-label="Sezioni voli" style={{ margin: '-20px -20px 16px', padding: '0 20px' }}>
@@ -156,6 +163,7 @@ export const FlightsAndLayoverView: React.FC = () => {
         </div>
       )}
 
+      <div key={animKey} className={animClass}>
       {/* Tab 1: Flights Schedule & Cards */}
       {activeTab === 'flights' && (isDesktop ? desktopFlights : (<MobileVoli />))}
 
@@ -318,13 +326,10 @@ export const FlightsAndLayoverView: React.FC = () => {
       )}
 
       {/* Tab 3: Malpensa Meeting 1 March */}
-      {activeTab === 'malpensa' && (
+      {activeTab === 'malpensa' && (!isDesktop ? <MobileMalpensa /> : (
         <div className="space-y-6 animate-in fade-in duration-200 desk-flat-flights">
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 space-y-5">
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center font-bold lg:hidden">
-                1 MAR
-              </div>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white">
                   1 Marzo 2027: Ritrovo a Milano Malpensa
@@ -333,34 +338,86 @@ export const FlightsAndLayoverView: React.FC = () => {
                   Obiettivo: trovarsi tutti insieme al Terminal 1 entro le 10:00 (davanti ai banchi check-in Air China)
                 </p>
               </div>
+              <span className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold shrink-0">
+                Solo andata · 1 marzo
+              </span>
             </div>
 
+            <TrainReliability phone={false} />
+
+            {/* Treni per Milano Centrale + Bus Centrale -> Malpensa */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 text-xs">
                 <h4 className="font-bold text-cyan-300 flex items-center gap-1.5">
                   <Clock className="w-4 h-4" />
-                  Da Milano Centrale (Treno Malpensa Express)
+                  Treni per Milano Centrale (Solo andata)
                 </h4>
-                <p className="text-slate-300">
-                  Biglietto circa 15 € (consigliato acquistarlo in anticipo sull'app Trenord). Il viaggio dura circa 50 minuti.
-                </p>
-                <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 font-mono text-slate-200 space-y-1">
-                  <div>• Treno 1: 08:25 (arrivo a T1 verso le 09:16)</div>
-                  <div>• Treno 2: 08:55 (arrivo a T1 verso le 09:46)</div>
+                <div className="divide-y divide-slate-800/80">
+                  {MARCH_1_TRANSFERS.trains.map((t) => {
+                    const total = t.trainEur + t.busEur;
+                    return (
+                      <div key={t.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-slate-100 font-semibold">
+                            {t.person} · <span className="text-cyan-300">{t.trainCode}</span>
+                          </div>
+                          <div className="text-slate-300 tabular-nums mt-0.5">
+                            {t.departureTime} {t.from} → {t.arrivalTime} Milano Centrale ({t.duration})
+                          </div>
+                          <div className="text-slate-400 mt-0.5 tabular-nums">
+                            Treno {t.trainEur.toFixed(2).replace('.', ',')} € + Bus {t.busEur.toFixed(2).replace('.', ',')} €
+                          </div>
+                        </div>
+                        <span className="font-bold text-white tabular-nums whitespace-nowrap shrink-0">
+                          {total.toFixed(2).replace('.', ',')} €
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 text-xs">
                 <h4 className="font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Plane className="w-4 h-4" />
-                  Chi arriva in aereo a Malpensa
+                  <Clock className="w-4 h-4" />
+                  Bus Milano Centrale → Malpensa T1 (50 min)
                 </h4>
-                <p className="text-slate-300">
-                  Chi atterra a Malpensa con voli nazionali o low-cost (es. Wizz Air che opera dal T1) ritira eventuale bagaglio in stiva e sale a piedi alle partenze T1.
-                </p>
-                <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-slate-300">
-                  Condividere in chat l'orario di atterraggio e il numero di cellulare attivo.
+                <div className="divide-y divide-slate-800/80">
+                  {MARCH_1_TRANSFERS.busOptions.map((b) => (
+                    <div key={b.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`font-semibold tabular-nums ${b.recommended ? 'text-cyan-300' : 'text-white'}`}>
+                            {b.departureTime} → {b.arrivalTime}
+                          </span>
+                          {b.recommended && (
+                            <span className="text-[11px] font-semibold text-cyan-300">· Consigliata per tutti</span>
+                          )}
+                        </div>
+                        <p className="text-slate-400 mt-0.5">{b.note}</p>
+                        {b.promoSeatsNote && (
+                          <p className="text-amber-300 mt-0.5 tabular-nums">{b.promoSeatsNote}</p>
+                        )}
+                      </div>
+                      <span className="font-bold text-white tabular-nums whitespace-nowrap shrink-0">
+                        {b.priceEur.toFixed(2).replace('.', ',')} €
+                      </span>
+                    </div>
+                  ))}
                 </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <h4 className="font-bold text-cyan-300 flex items-center gap-1.5">
+                <Plane className="w-4 h-4" />
+                Chi arriva in aereo a Malpensa
+              </h4>
+              <p className="text-slate-300">
+                Chi atterra a Malpensa con voli nazionali o low-cost (es. Wizz Air che opera dal T1) ritira eventuale bagaglio in stiva e sale a piedi alle partenze T1.
+              </p>
+              <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-slate-300">
+                Condividere in chat l'orario di atterraggio e il numero di cellulare attivo.
               </div>
             </div>
 
@@ -390,7 +447,8 @@ export const FlightsAndLayoverView: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+      ))}
+      </div>
     </div>
   );
 };

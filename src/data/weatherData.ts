@@ -210,8 +210,8 @@ export function getWmoCondition(code: number, isDay = 1): WeatherConditionInfo {
       return {
         code,
         labelIt: 'Variabile',
-        theme: 'partlyCloudy',
-        iconName: 'CloudSun',
+        theme: isDay ? 'partlyCloudy' : 'partlyCloudyNight',
+        iconName: isDay ? 'CloudSun' : 'CloudMoon',
         descriptionIt: 'Condizioni atmosferiche miste',
         activityTipIt: 'Porta sempre una giacca a vento e vestiti a strati.'
       };
@@ -348,6 +348,19 @@ const IT_MONTH_NAMES = [
  * Recupera le previsioni meteo live a 7 giorni da Open-Meteo per una determinata località.
  */
 export async function fetchLiveWeather(location: WeatherLocation, refresh = false): Promise<LiveWeatherData> {
+  const data = await loadWeather(location, refresh);
+  if(location.id==='seoul' && !data.isStale) {
+    const now=Date.now();
+    const tomorrow=new Date(now+33*3600000).toISOString().slice(0,10);
+    const day=data.daily.find(d=>d.date===tomorrow);
+    if(day) try {
+      localStorage.setItem('seul:next-rain',JSON.stringify({date:day.date,probability:day.precipitationProbability,at:now}));
+    } catch { /* Optional, weather remains available in private browsing. */ }
+  }
+  return data;
+}
+
+async function loadWeather(location: WeatherLocation, refresh: boolean): Promise<LiveWeatherData> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day,precipitation_probability,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max&timezone=auto`;
   let primary: LiveWeatherData | null = null;
   let primaryError: unknown;

@@ -41,6 +41,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
       { id: 'capsula', label: 'Capsula del tempo', dot: '#2DD4BF' },
       { id: 'recap', label: 'Ricordi', dot: '#F472B6' },
       { id: 'places', label: 'Luoghi', dot: '#A78BFA' },
+      { id: 'feedback', label: 'Feedback', dot: '#2DD4BF' },
     ],
   },
   {

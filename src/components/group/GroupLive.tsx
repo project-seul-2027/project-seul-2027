@@ -69,6 +69,13 @@ export const GroupLiveEngine: React.FC = () => {
   // Avvisi solo per le novità arrivate mentre l'app è aperta
   useEffect(() => {
     for (const d of live) {
+      if (d.uid !== user?.id && d.status === 'out' && d.place === 'Rientro' && d.statusAt && d.statusAt >= since.current) {
+        const id = `return-${d.uid}-${d.statusAt}`;
+        if (!seen.current.has(id)) {
+          seen.current.add(id);
+          void notifyLocal({ id, category:'group', title:`${bySlot[d.slot]?.name ?? 'Qualcuno'} sta tornando`, body:'Rientro all’alloggio', route:'group' });
+        }
+      }
       if (d.uid === user?.id || d.status !== 'home' || !d.statusAt || d.statusAt < since.current) continue;
       const k = `home-${d.uid}-${d.statusAt}`;
       if (seen.current.has(k)) continue;
@@ -395,6 +402,8 @@ export function useGroupLiveModel(opts: { onIntent?: () => void } = {}) {
     }
     if (isHome(d, now)) return { text: `A casa · ${seoulClock(d.statusAt!)}`, tone: 'text-emerald-300', share: null, lost: false, kind: 'home' as StatusKind };
     const sh = activeShare(d, now);
+    if (d.status === 'out' && d.place === 'Rientro' && d.statusAt && now-d.statusAt < 2*3600000)
+      return { text: `In rientro · dalle ${seoulClock(d.statusAt)}`, tone: 'text-cyan-300', share: sh, lost: false, kind: 'out' as StatusKind };
     if (sh) {
       const age = now - sh.at;
       const dist = myPos && s !== slot ? ` · ${formatDistance(haversineMeters(myPos, [sh.lat, sh.lng]))} da te` : '';
@@ -434,8 +443,11 @@ export function useGroupLiveModel(opts: { onIntent?: () => void } = {}) {
 }
 
 export const GroupLiveCard: React.FC<{ onRoute?: (placeId: string) => void; onShowMap?: () => void }> = ({ onRoute, onShowMap }) => {
+  const { group } = useAuth();
   const { user, slot, homeAcc, bySlot, g, now, chooser, setChooser, sheet, setSheet, lostConfirm, setLostConfirm, helpBusy, helpError, slots, myDoc, iAmHome, meetups, fixed, iAmLost, allowed, myPos, statusOf, choose, nextMeetup, meetupUntil, suggestShare, waitHere } = useGroupLiveModel();
   if (!user || !slot) return null;
+  const avatarOf = (s: TravelerSlotId) =>
+    group.find((m) => m.travelerId === s)?.avatarUrl || (s === slot ? user.avatarUrl : undefined);
   return (
     <section className="border-t border-slate-800/80 pt-5 space-y-4" data-testid="group-live">
       <div className="flex items-center justify-between gap-2">
@@ -456,7 +468,7 @@ export const GroupLiveCard: React.FC<{ onRoute?: (placeId: string) => void; onSh
           return (
             <li key={s} className={`flex items-center gap-3 min-h-[44px] ${st.lost ? 'border-l-2 border-rose-400 pl-3' : ''}`} data-testid={st.lost ? 'group-row-lost' : 'group-row'}>
               {(() => {
-                const photo = s === slot ? (user as { avatarUrl?: string } | null)?.avatarUrl : (t as { avatarUrl?: string } | undefined)?.avatarUrl;
+                const photo = avatarOf(s);
                 return photo ? (
                   <img src={photo} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full object-cover shrink-0" data-testid="group-avatar-photo" />
                 ) : (

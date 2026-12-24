@@ -1,0 +1,1 @@
+<translate xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:interpolator/linear" android:fromXDelta="-1%" android:toXDelta="1%" android:duration="12000" android:repeatCount="infinite" android:repeatMode="reverse"/>

@@ -50,6 +50,7 @@ import { buildSearchIndex, STATION_ID_PREFIX } from '../map/searchIndex';
 import { progressAlong, walkRoute as fetchWalkRoute, type WalkRoute } from '../map/walkRoute';
 import { distanceMeters } from '../map/geo';
 import { lastMetroForRoute } from '../map/lastMetro';
+import { useQuickIntent } from '../utils/quickIntent';
 import { nightMetroDecision, nightTaxiEstimate } from '../map/nightReturn';
 import { nowOrSim, presentSlots, seoulDateIso as presenceDateIso } from '../shared/tripPresence';
 import { useMapConditions } from '../map/conditions';
@@ -64,6 +65,9 @@ interface InteractiveMapProps {
   onSelectLocation?: (location: MapLocation | null) => void;
   selectedDayFilter?: number | null;
   /** Apre la mappa in modalità percorso: dalla posizione GPS (o dall'alloggio) verso la destinazione */
+  saver?: boolean;
+  searchPin?: MapLocation | null;
+  onPinHandled?: () => void;
   routeRequest?: { destinationId: string; nonce: number } | null;
 }
 
@@ -249,7 +253,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   selectedLocationId,
   onSelectLocation,
   selectedDayFilter: initialDayFilter = null,
-  routeRequest = null,
+  saver=false, searchPin, onPinHandled, routeRequest = null,
   visible = true,
   onWalkStateChange
 }) => {
@@ -390,6 +394,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const watchIdRef = useRef<number | null>(null);
   const pollIntervalRef = useRef<number | null>(null);
 
+  const saverRef=useRef(saver);
+  saverRef.current=saver;
   const clearGpsWatchers = useCallback(() => {
     if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -488,7 +494,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
     // Aggiornamento periodico ogni 5 secondi per garantire il refresh continuo del pallino sulla mappa
     pollIntervalRef.current = window.setInterval(() => {
-      navigator.geolocation.getCurrentPosition(onPosSuccess, () => {}, geoOpts);
+      if (!saverRef.current && !document.hidden)
+        navigator.geolocation.getCurrentPosition(onPosSuccess, () => {}, geoOpts);
     }, 5000);
   }, [clearGpsWatchers, setMapMode, showNotice]);
 
@@ -1608,6 +1615,16 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const handleSelectLocationRef = useRef(handleSelectLocation);
   handleSelectLocationRef.current = handleSelectLocation;
 
+  useEffect(() => {
+    if (!searchPin || !visible) return;
+    if (mapMode === 'route') { setMapMode('explore'); return; }
+    const frame = requestAnimationFrame(() => {
+      openLocation(searchPin);
+      onPinHandled?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [searchPin, visible, mapMode, onPinHandled, setMapMode]);
+
   const closePlace = () => {
     selectLocation(null);
     setSheetSnap('peek');
@@ -1700,6 +1717,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
     }
     setSheetSnap('full');
   };
+
+  useQuickIntent('night', goHome);
 
   // Con un giorno scelto nei filtri vale quello (anche per provare), altrimenti il giorno del viaggio in corso
   const stopsDay = useMemo(
@@ -2767,6 +2786,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               nightLocationState={nightLocationState}
               nightLocationError={nightLocationError}
               nightMetro={nightMetro}
+              nightDuration={nightGpsReady && currentMetroRoute?.reachable ? currentMetroRoute.estimatedTotalMinutes : null}
               nightTaxi={nightTaxi}
               nightPeople={nightPeople}
               onNightDetail={(mode) => {

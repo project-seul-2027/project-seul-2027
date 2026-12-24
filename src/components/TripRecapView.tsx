@@ -7,7 +7,7 @@ import { watchPlaces } from '../services/placesService';
 import { galleryService } from '../services/galleryService';
 import { watchExpenses } from '../services/expenseService';
 import { watchCapsule, type CapsuleEntry } from '../services/capsuleService';
-import { CapsulePhotoViewer } from './CapsulePhotoViewer';
+import { CapsulePhotoViewer, type CapsuleViewerSlide } from './CapsulePhotoViewer';
 import { MILESTONES, fireAt, stateOf, type Milestone } from '../utils/capsule';
 import { locateNow } from '../utils/tripClock';
 import type { SharedPlace } from '../shared/places';
@@ -47,7 +47,7 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
   const [photos, setPhotos] = useState<PhotoDoc[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [capsuleEntries, setCapsuleEntries] = useState<CapsuleEntry[]>([]);
-  const [viewerPhoto, setViewerPhoto] = useState<{ id: string; thumb: string; alt: string } | null>(null);
+  const [viewerState, setViewerState] = useState<{ slides: CapsuleViewerSlide[]; index: number } | null>(null);
 
   const now = Date.now();
   const phase = useMemo(() => locateNow(now).phase, [now]);
@@ -259,20 +259,20 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
 
       {/* Foto più amate */}
       {topPhotos.length > 0 && (
-        <section data-keep-style className="rounded-2xl bg-[#101c29] border border-white/[0.08] p-5 sm:p-6">
+        <section data-keep-style className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-6 lg:rounded-2xl lg:bg-[#101c29] lg:border lg:border-white/[0.08] lg:p-6">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <h3 className="text-lg font-bold text-white" style={HEADING}>
+              <h3 className="text-[20px] lg:text-lg font-medium lg:font-bold text-white" style={HEADING}>
                 Scatti più amati dal gruppo
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">Le foto con più cuori nella galleria condivisa.</p>
+              <p className="text-[13.5px] lg:text-xs text-[#97a5b9] mt-0.5">Le foto con più cuori nella galleria condivisa.</p>
             </div>
             <button
               type="button"
               onClick={() => onGoTo('gallery')}
-              className={`min-h-11 px-2 inline-flex items-center gap-1 text-xs font-semibold text-[#52d9e6] ${FOCUS_RING}`}
+              className={`min-h-11 px-2 inline-flex items-center gap-1 text-[13.5px] lg:text-xs font-semibold text-[#52d9e6] ${FOCUS_RING}`}
             >
-              Tutta la galleria <ChevronRight className="w-4 h-4" />
+              Galleria <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
@@ -314,30 +314,30 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
 
       {/* Note di diario e luoghi scoperti */}
       {(dayDiary.length > 0 || visitedPlaces.length > 0) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-5">
           {dayDiary.length > 0 && (
-            <section data-keep-style className="rounded-2xl bg-[#101c29] border border-white/[0.08] p-5">
+            <section data-keep-style className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-6 lg:rounded-2xl lg:bg-[#101c29] lg:border lg:border-white/[0.08] lg:p-5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-white" style={HEADING}>
+                <h3 className="text-[20px] lg:text-base font-medium lg:font-bold text-white" style={HEADING}>
                   Appunti dai giorni del viaggio
                 </h3>
                 <button
                   type="button"
                   onClick={() => onGoTo('itinerary')}
-                  className={`min-h-11 px-2 text-xs font-semibold text-[#52d9e6] inline-flex items-center gap-0.5 ${FOCUS_RING}`}
+                  className={`min-h-11 px-2 text-[13.5px] lg:text-xs font-semibold text-[#52d9e6] inline-flex items-center gap-0.5 ${FOCUS_RING}`}
                 >
                   Itinerario <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <ul className="mt-3 divide-y divide-white/[0.08]">
+              <ul className="mt-3 divide-y divide-[rgba(234,240,246,0.11)]">
                 {dayDiary.map((d) => (
                   <li key={d.dayId} className="py-3 first:pt-0 last:pb-0">
-                    <p className="text-xs font-semibold text-[#52d9e6]">
+                    <p className="text-[13px] font-semibold text-[#52d9e6]">
                       {d.dateStr} · {d.title}
                     </p>
                     {d.note && <p className="mt-1 text-sm text-slate-200 leading-relaxed">{d.note}</p>}
                     {d.addedNames.length > 0 && (
-                      <p className="mt-1 text-xs text-slate-400">
+                      <p className="mt-1 text-xs text-[#97a5b9]">
                         Aggiunte sul campo: <span className="text-slate-300">{d.addedNames.join(' · ')}</span>
                       </p>
                     )}
@@ -348,27 +348,27 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
           )}
 
           {visitedPlaces.length > 0 && (
-            <section data-keep-style className="rounded-2xl bg-[#101c29] border border-white/[0.08] p-5">
+            <section data-keep-style className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-6 lg:rounded-2xl lg:bg-[#101c29] lg:border lg:border-white/[0.08] lg:p-5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-white" style={HEADING}>
+                <h3 className="text-[20px] lg:text-base font-medium lg:font-bold text-white" style={HEADING}>
                   Luoghi scoperti e visitati
                 </h3>
                 <button
                   type="button"
                   onClick={() => onGoTo('places')}
-                  className={`min-h-11 px-2 text-xs font-semibold text-[#52d9e6] inline-flex items-center gap-0.5 ${FOCUS_RING}`}
+                  className={`min-h-11 px-2 text-[13.5px] lg:text-xs font-semibold text-[#52d9e6] inline-flex items-center gap-0.5 ${FOCUS_RING}`}
                 >
                   Luoghi <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <ul className="mt-3 divide-y divide-white/[0.08]">
+              <ul className="mt-3 divide-y divide-[rgba(234,240,246,0.11)]">
                 {visitedPlaces.map((place) => (
                   <li key={place.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
                     <MapPin className="w-4 h-4 text-[#52d9e6] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-100">{place.name}</p>
                       {(place.note || place.address) && (
-                        <p className="text-xs text-slate-400 mt-0.5 leading-snug">{place.note || place.address}</p>
+                        <p className="text-xs text-[#97a5b9] mt-0.5 leading-snug">{place.note || place.address}</p>
                       )}
                     </div>
                   </li>
@@ -380,44 +380,43 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
       )}
 
       {/* Rilettura cronologica della Capsula del tempo */}
-      <section data-keep-style className="rounded-2xl bg-[#101c29] p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      <section data-keep-style className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-6 lg:rounded-2xl lg:bg-[#101c29] lg:p-6">
+        <div className="flex items-end justify-between gap-2">
           <div>
-            <p className="text-xs font-medium text-slate-400">
+            <p className="text-[13px] font-medium text-[#97a5b9]">
               Verso la partenza · {unlockedCapsuleCount} {unlockedCapsuleCount === 1 ? 'risposta sbloccata' : 'risposte sbloccate'}
             </p>
-            <h3 className="mt-1 text-xl font-bold text-white" style={HEADING}>
+            <h3 className="mt-1 text-[21px] lg:text-xl font-medium lg:font-bold text-white" style={HEADING}>
               Capsula del tempo
             </h3>
           </div>
           <button
             type="button"
             onClick={() => onGoTo('capsula')}
-            className={`min-h-11 px-2 self-start sm:self-auto inline-flex items-center gap-1 text-xs font-semibold text-[#52d9e6] ${FOCUS_RING}`}
+            className={`min-h-11 px-2 shrink-0 inline-flex items-center gap-1 text-[13.5px] lg:text-xs font-semibold text-[#52d9e6] ${FOCUS_RING}`}
           >
-            Apri la capsula <ChevronRight className="w-4 h-4" />
+            Apri <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        <ol className="mt-6 space-y-6">
+        <ol className="mt-5 space-y-5">
           {capsuleTimeline.map((stage) => (
-            <li key={stage.milestone} className="border-t border-white/[0.08] pt-5 first:border-t-0 first:pt-0">
+            <li key={stage.milestone} className="border-t border-[rgba(234,240,246,0.11)] pt-4 first:border-t-0 first:pt-0">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h4 className="text-base font-bold text-white" style={HEADING}>
+                <h4 className="text-[17px] lg:text-base font-medium lg:font-bold text-white" style={HEADING}>
                   {milestoneTitle(stage.milestone)}
                 </h4>
-                <span className="text-xs text-slate-400 tabular-nums">{romeDate(stage.openedAtMs)}</span>
+                <span className="text-[12.5px] text-[#97a5b9] tabular-nums">{romeDate(stage.openedAtMs)}</span>
               </div>
 
               {stage.state === 'upcoming' ? (
-                <p className="mt-2 text-xs text-slate-500 flex items-center gap-1.5">
+                <p className="mt-1.5 text-[13px] text-[#97a5b9] flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 shrink-0" /> Si aprirà il {romeDate(stage.openedAtMs)} alle 18:00.
                 </p>
               ) : !stage.revealed ? (
-                <div data-keep-style className="mt-2.5 rounded-xl bg-[#0a1119] px-3.5 py-3 flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-300 flex items-center gap-2">
-                    <Lock className="w-3.5 h-3.5 text-[#52d9e6] shrink-0" />
-                    Traguardo aperto adesso: rispondi nella Capsula per sbloccare le risposte degli altri.
+                <div data-keep-style className="mt-2.5 max-lg:border-l-2 max-lg:border-[#52d9e6] max-lg:pl-3 lg:rounded-xl lg:bg-[#0a1119] lg:px-3.5 lg:py-3 flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-[#c3cfdd]">
+                    Traguardo aperto adesso: rispondi per sbloccare le risposte degli altri.
                   </span>
                   <button
                     type="button"
@@ -429,9 +428,9 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
                   </button>
                 </div>
               ) : stage.entries.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">Nessuna risposta salvata per questo traguardo.</p>
+                <p className="mt-1.5 text-[13px] text-[#97a5b9]">Nessuna risposta salvata per questo traguardo.</p>
               ) : (
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="mt-3 divide-y divide-[rgba(234,240,246,0.11)] lg:divide-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
                   {stage.entries.map((entry) => {
                     const person = whoByUid(entry.uid);
                     const authorName = person?.name ?? 'Partecipante';
@@ -439,18 +438,30 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
                       <article
                         key={entry.id}
                         data-keep-style
-                        className="rounded-xl bg-[#0a1119] border border-white/[0.06] p-3.5 flex gap-3"
+                        className="py-3 first:pt-0 last:pb-0 lg:rounded-xl lg:bg-[#0a1119] lg:border lg:border-white/[0.06] lg:p-3.5 flex gap-3"
                       >
                         {entry.thumb && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setViewerPhoto({
-                                id: entry.id,
-                                thumb: entry.thumb,
-                                alt: `Foto di ${authorName} (${milestoneTitle(stage.milestone)})`
-                              })
-                            }
+                            onClick={() => {
+                              const stageSlides: CapsuleViewerSlide[] = stage.entries
+                                .filter((x) => !!x.thumb)
+                                .map((x) => {
+                                  const p = whoByUid(x.uid);
+                                  const name = p?.name ?? 'Partecipante';
+                                  return {
+                                    id: x.id,
+                                    thumb: x.thumb,
+                                    alt: `Foto di ${name} (${milestoneTitle(stage.milestone)})`,
+                                    author: name,
+                                    avatar: p?.avatar,
+                                    timeLabel: milestoneTitle(stage.milestone),
+                                    caption: x.text || undefined
+                                  };
+                                });
+                              const idx = stageSlides.findIndex((s) => s.id === entry.id);
+                              setViewerState({ slides: stageSlides, index: Math.max(0, idx) });
+                            }}
                             data-keep-style
                             className={`w-20 h-20 rounded-lg overflow-hidden bg-[#152231] shrink-0 ${FOCUS_RING}`}
                             aria-label={`Ingrandisci foto di ${authorName}`}
@@ -490,12 +501,11 @@ export const TripRecapView: React.FC<TripRecapViewProps> = ({ onGoTo }) => {
         </ol>
       </section>
 
-      {viewerPhoto && (
+      {viewerState && (
         <CapsulePhotoViewer
-          id={viewerPhoto.id}
-          thumb={viewerPhoto.thumb}
-          alt={viewerPhoto.alt}
-          onClose={() => setViewerPhoto(null)}
+          slides={viewerState.slides}
+          initialIndex={viewerState.index}
+          onClose={() => setViewerState(null)}
         />
       )}
     </div>

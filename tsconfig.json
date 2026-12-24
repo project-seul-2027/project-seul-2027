@@ -33,6 +33,7 @@
     "scripts/trip-push.mts",
     "scripts/capsule-push.mts",
     "scripts/flight-stats.mts",
+    "scripts/train-stats.mts",
     "functions",
     "node_modules"
   ]

@@ -1,0 +1,18 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="map" android:shortcutShortLabel="@string/shortcut_map" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="it.seul2027.app"
+            android:targetClass="it.seul2027.app.MainActivity" android:data="seul2027://open?p=map"/>
+    </shortcut>
+    <shortcut android:shortcutId="wallet" android:shortcutShortLabel="@string/shortcut_wallet" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="it.seul2027.app"
+            android:targetClass="it.seul2027.app.MainActivity" android:data="seul2027://open?p=wallet"/>
+    </shortcut>
+    <shortcut android:shortcutId="group" android:shortcutShortLabel="@string/shortcut_group" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="it.seul2027.app"
+            android:targetClass="it.seul2027.app.MainActivity" android:data="seul2027://open?p=group"/>
+    </shortcut>
+    <shortcut android:shortcutId="sos" android:shortcutShortLabel="@string/shortcut_sos" android:icon="@mipmap/ic_launcher">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="it.seul2027.app"
+            android:targetClass="it.seul2027.app.MainActivity" android:data="seul2027://open?p=sos"/>
+    </shortcut>
+</shortcuts>

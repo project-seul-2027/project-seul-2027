@@ -213,6 +213,7 @@ export interface MobileMapOverlayProps {
   homeLocation: MapLocation | null;
   nightLocationState: 'requesting' | 'ready' | 'unavailable';
   nightLocationError: string | null;
+  nightDuration: number | null;
   nightMetro: NightMetroDecision | null;
   nightTaxi: TaxiEstimate | null;
   nightPeople: number;
@@ -406,7 +407,7 @@ export const MobileMapOverlay: React.FC<MobileMapOverlayProps> = (p) => {
       locationState={p.nightLocationState}
       simulated={p.geoState.isSimulated}
       locationError={p.nightLocationError}
-      metro={p.nightMetro}
+      metro={p.nightMetro} duration={p.nightDuration}
       taxi={p.nightTaxi}
       people={p.nightPeople}
       onRetryLocation={p.onRetryNightLocation}

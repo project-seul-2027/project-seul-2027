@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="travel_shortcuts_description">Apri Oggi, Mappa, Wallet e Il gruppo</string>
+    <string name="travel_clocks_description">Ora locale di Milano, Pechino e Seul, anche offline</string>
+    <style name="TravelWidgetAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">#eaf0f6</item>
+        <item name="android:background">@drawable/widget_action_bg</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

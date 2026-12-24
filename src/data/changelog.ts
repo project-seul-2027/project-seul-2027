@@ -10,6 +10,7 @@ export type ChangelogBlock =
   | { kind: 'list'; heading: string | null; items: string[] };
 
 export interface ChangelogEntry {
+  status?: 'stable' | 'development' | 'historical';
   /** Es. 1.1.22 */
   version: string;
   sha: string;

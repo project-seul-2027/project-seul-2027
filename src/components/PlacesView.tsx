@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { categoryIconSvg } from './map/categoryIcons';
+import { takeSharedPlace } from '../native/tripActions';
 import { useQuickIntent } from '../utils/quickIntent';
+import { useMediaQuery } from '../pwa';
 import { createPortal } from 'react-dom';
 import {
-  Bookmark, CalendarPlus, Check, CircleAlert, ExternalLink, Loader2, LocateFixed, Map as MapIcon, MapPin, Navigation, Pencil, Plus, Search, ThumbsDown, ThumbsUp, Trash2, X
+  Bookmark, CalendarPlus, Check, ChevronDown, CircleAlert, ExternalLink, Loader2, LocateFixed, Map as MapIcon, MapPin, Navigation, Pencil, Plus, Search, SlidersHorizontal, ThumbsDown, ThumbsUp, Trash2, X
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { ITINERARY_DAYS, MAP_LOCATIONS, getNaverMapSearchUrl } from '../data/tripData';
@@ -21,6 +23,7 @@ import { focusPlace, markVisited, removePlace, savePlace, updatePlace, usePlaces
 import { PLACE_ID_PREFIX } from './places/placeLocation';
 import { LocationPicker } from './places/LocationPicker';
 import { geocodeAddress, type GeocodeHit } from '../utils/geocode';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
 
 const NEAR_RADIUS_M = 1500;
 
@@ -280,13 +283,20 @@ const PlaceSheet: React.FC<{ onClose: () => void; shared?: Shared | null; place?
 /* ---------- Schermata ---------- */
 
 export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinationId: string) => void }> = ({ onShowMap, onRoute }) => {
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const { user, travelers } = useAuth();
   const slot: TravelerSlotId | null = user && isSlot(user.travelerId) ? user.travelerId : null;
   const bySlot = useMemo(() => Object.fromEntries(travelers.map((t) => [t.id, t])), [travelers]);
   const { places, ready, error } = usePlaces();
   const g = useGroupLive();
-  const [mode, setMode] = useState<Mode>('all');
+  const [mode, setMode] = useState<Mode>(()=> {
+    try {return MODES.find(m=>m.id===sessionStorage.getItem('seul:places-mode'))?.id ?? 'all'}catch{return 'all'}
+  });
+  useEffect(()=>{try{sessionStorage.setItem('seul:places-mode',mode)}catch{}},[mode]);
   const [cat, setCat] = useState<PlaceCategory | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [catOpen, setCatOpen] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ place?: SharedPlace | null; shared?: Shared | null } | null>(null);
   const [promotePlace, setPromotePlace] = useState<SharedPlace | null>(null);
   const [promoteDayId, setPromoteDayId] = useState<number>(1);
@@ -294,22 +304,36 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
   const [promoteNote, setPromoteNote] = useState<string>('');
   const { daysForPlace } = useItineraryLive();
   // Pulsante + → Luogo
+  useEffect(()=>{
+    const receive=()=>{
+      if(sheet)return;
+      const shared=takeSharedPlace();
+      if(shared)setSheet({shared:{...shared,url:''}});
+    };
+    receive();
+    window.addEventListener('seul:shared-place',receive);
+    return ()=>window.removeEventListener('seul:shared-place',receive);
+  },[sheet]);
   useQuickIntent('place', () => setSheet({}));
   const [gps, setGps] = useState<[number, number] | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
+  const modeIds = useMemo(() => MODES.map((m) => m.id), []);
+  const { swipeProps, animClass, animKey } = useSwipeTabs(modeIds, mode, setMode, { disabled: !!sheet || !!promotePlace });
 
   // Apertura dal menù "Condividi" del telefono (Android) o da ?add=1
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const title = p.get('title') ?? '';
-    const text = p.get('text') ?? '';
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const text = fragment.get('share')?.slice(0,2000) || p.get('text') || '';
     const url = p.get('url') ?? '';
     if (!(title || text || url || p.get('add') === '1')) return;
     setSheet({ shared: title || text || url ? { title, text, url } : null });
     for (const k of ['title', 'text', 'url', 'add']) p.delete(k);
+    if(fragment.has('share')) p.delete('widget');
     const qs = p.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${fragment.has('share')?'':location.hash}`);
   }, []);
 
   // Punti di riferimento per "vicino a noi": la mia posizione e quella degli amici che la condividono
@@ -345,9 +369,18 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
         .sort((a, b) => a.n!.m - b.n!.m)
         .map((x) => x.p);
     }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      l = l.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.address?.toLowerCase().includes(q) ?? false) ||
+          (p.note?.toLowerCase().includes(q) ?? false)
+      );
+    }
     return l;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [places, cat, mode, refs]);
+  }, [places, cat, mode, refs, searchQuery]);
 
   const locate = async () => {
     setGpsError(null);
@@ -374,9 +407,479 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
       </div>
     );
   }
+  const openPromote = (p: SharedPlace) => {
+    const existingDays = daysForPlace(p.id);
+    setPromotePlace(p);
+    setPromoteDayId(existingDays[0] ?? 1);
+    setPromoteTime(p.category === 'night' || p.category === 'food' ? 'Sera' : 'Pomeriggio');
+    setPromoteNote(p.note ?? '');
+  };
+
+  const portals = (
+    <>
+      {promotePlace &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Aggiungi luogo all'itinerario"
+            className="fixed inset-0 z-[10000] bg-black/70 flex items-end sm:items-center justify-center sm:p-6"
+            onClick={() => setPromotePlace(null)}
+            data-keep-style
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void addStopToDay(promoteDayId, {
+                  placeId: promotePlace.id,
+                  name: promotePlace.name,
+                  time: promoteTime.trim() || 'Extra',
+                  note: promoteNote.trim(),
+                  lat: promotePlace.lat,
+                  lng: promotePlace.lng,
+                  addedBySlot: slot
+                });
+                setPromotePlace(null);
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#0a1119] border border-white/10 p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+              data-keep-style
+              data-testid="promote-place-sheet"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-white">Metti nell’itinerario</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">{promotePlace.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPromotePlace(null)}
+                  aria-label="Chiudi"
+                  className="h-11 w-11 rounded-lg text-slate-400 hover:text-white flex items-center justify-center"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div>
+                <label htmlFor="promote-day" className="block text-xs text-slate-300 mb-1">Giorno del viaggio</label>
+                <select
+                  id="promote-day"
+                  value={promoteDayId}
+                  onChange={(e) => setPromoteDayId(Number(e.target.value))}
+                  className="w-full min-h-11 rounded-xl bg-[#152231] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
+                >
+                  {ITINERARY_DAYS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      Giorno {d.id + 1} ({d.dateStr.replace(' 2027', '')}) · {d.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="promote-time" className="block text-xs text-slate-300 mb-1">Momento / Orario</label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {['Mattina', 'Pranzo', 'Pomeriggio', 'Sera', '20:00'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setPromoteTime(preset)}
+                      className={`min-h-9 px-3 rounded-lg text-xs font-medium ${
+                        promoteTime === preset ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-[#152231] text-slate-300'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  id="promote-time"
+                  type="text"
+                  value={promoteTime}
+                  onChange={(e) => setPromoteTime(e.target.value)}
+                  maxLength={30}
+                  placeholder="Es. 19:30 o Dopo cena"
+                  className="w-full min-h-11 rounded-xl bg-[#152231] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="promote-note" className="block text-xs text-slate-300 mb-1">Nota per il gruppo (facoltativa)</label>
+                <input
+                  id="promote-note"
+                  type="text"
+                  value={promoteNote}
+                  onChange={(e) => setPromoteNote(e.target.value)}
+                  maxLength={200}
+                  placeholder="Es. consigliato per il pollo fritto"
+                  className="w-full min-h-11 rounded-xl bg-[#152231] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-11 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-sm font-semibold"
+                  data-testid="promote-place-confirm"
+                >
+                  Aggiungi al Giorno {promoteDayId + 1}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {sheet && <PlaceSheet onClose={() => setSheet(null)} shared={sheet.shared} place={sheet.place} myUid={user.id} mySlot={slot} />}
+    </>
+  );
+
+  if (!isDesktop) {
+    const activeCatLabel = cat === 'all' ? 'Tipo' : categoryOf(cat).label;
+    return (
+      <div {...swipeProps} data-testid="places-view">
+        <div className="flex items-center justify-between gap-3 pb-2">
+          <p className="text-[13.5px] text-[#97a5b9] leading-snug min-w-0">
+            <strong className="text-[#eaf0f6] font-semibold tabular-nums">{places.length}</strong> salvati · in viola sulla mappa
+          </p>
+          <button
+            type="button"
+            onClick={() => setSheet({})}
+            style={{ borderRadius: 12 }}
+            className="min-h-11 px-4 bg-[#52d9e6] text-[#04242a] text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+            data-testid="place-add"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.4} /> Aggiungi
+          </button>
+        </div>
+
+        <div className="ms-seg" role="tablist" aria-label="Filtra per stato">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => setMode(m.id)}
+              data-testid={`place-filter-${m.id}`}
+            >
+              {m.id === 'near' ? 'Vicino' : m.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2.5 mt-2">
+          <label className="ms-find flex-1 min-w-0">
+            <Search className="w-4 h-4" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cerca un luogo…"
+              aria-label="Cerca un luogo"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Pulisci ricerca"
+                className="p-1 text-[#97a5b9] hover:text-[#eaf0f6]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={() => setCatOpen((v) => !v)}
+            aria-expanded={catOpen}
+            style={{
+              borderRadius: 10,
+              background: cat !== 'all' ? 'rgba(82, 217, 230, 0.16)' : 'var(--ms-fill)',
+              color: cat !== 'all' ? '#52d9e6' : '#eaf0f6'
+            }}
+            className="min-h-11 px-3 text-[13.5px] font-medium inline-flex items-center gap-1.5 shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{activeCatLabel}</span>
+          </button>
+        </div>
+
+        <div
+          className="grid transition-[grid-template-rows] duration-200 ease-out"
+          style={{ gridTemplateRows: catOpen ? '1fr' : '0fr' }}
+        >
+          <div className="overflow-hidden">
+            <div className="places-category-strip flex gap-1.5 overflow-x-auto pt-3 pb-1" role="group" aria-label="Filtra per tipo">
+              <button
+                type="button"
+                onClick={() => setCat('all')}
+                aria-pressed={cat === 'all'}
+                style={{
+                  borderRadius: 10,
+                  background: cat === 'all' ? '#52d9e6' : 'var(--ms-fill)',
+                  color: cat === 'all' ? '#04242a' : '#eaf0f6'
+                }}
+                className="min-h-9 px-3 text-[13px] font-medium shrink-0 whitespace-nowrap"
+              >
+                Tutti i tipi
+              </button>
+              {PLACE_CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCat(c.id)}
+                  aria-pressed={cat === c.id}
+                  style={{
+                    borderRadius: 10,
+                    background: cat === c.id ? '#52d9e6' : 'var(--ms-fill)',
+                    color: cat === c.id ? '#04242a' : '#eaf0f6'
+                  }}
+                  className="min-h-9 px-3 text-[13px] font-medium shrink-0 whitespace-nowrap inline-flex items-center gap-1.5"
+                  data-testid={`place-filter-cat-${c.id}`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {mode === 'near' && (
+          <div
+            className="mt-3 pl-3 py-1 space-y-2 text-[13.5px] text-[#eaf0f6]"
+            style={{ borderLeft: '2px solid #52d9e6' }}
+            data-testid="place-near-info"
+          >
+            {refs.length === 0 ? (
+              <>
+                <p className="text-[#97a5b9]">Serve la tua posizione o quella di un amico attiva.</p>
+                <button
+                  type="button"
+                  onClick={locate}
+                  style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                  className="min-h-11 px-3.5 text-[14px] font-semibold text-[#52d9e6] inline-flex items-center gap-2"
+                >
+                  <LocateFixed className="w-4 h-4" /> Usa la mia posizione
+                </button>
+              </>
+            ) : (
+              <p className="text-[#97a5b9]">Entro {formatDistance(NEAR_RADIUS_M)} da {refs.map((r) => r.label).join(', ')}.</p>
+            )}
+            {gpsError && <p className="text-[#fbbf24]" role="alert">{gpsError}</p>}
+          </div>
+        )}
+
+        {error && <p className="mt-3 text-[13px] text-[#fbbf24] flex gap-1.5" role="alert"><CircleAlert className="w-4 h-4 shrink-0 mt-0.5" />{error}</p>}
+        {!ready && <p className="mt-4 text-[14px] text-[#97a5b9] flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Carico i posti…</p>}
+        {ready && list.length === 0 && (
+          <div className="mt-4 border-t border-[rgba(234,240,246,0.11)] py-8 text-center text-[14px] text-[#97a5b9]" data-testid="places-empty">
+            {places.length === 0 ? 'Nessun luogo salvato. Aggiungi il primo!' : 'Nessun luogo con questi filtri.'}
+          </div>
+        )}
+
+        <ul key={animKey} className={`mt-3 divide-y divide-[rgba(234,240,246,0.11)] border-t border-[rgba(234,240,246,0.11)] ${animClass}`}>
+          {list.map((p) => {
+            const c = categoryOf(p.category);
+            const pr = priorityOf(p.priority);
+            const mine = p.votes[slot];
+            const ups = Object.entries(p.votes).filter(([, v]) => v === 'up');
+            const downs = Object.entries(p.votes).filter(([, v]) => v === 'down');
+            const n = nearest(p);
+            const open = expandedId === p.id;
+            const authorRaw = p.addedBySlot === slot ? 'te' : bySlot[p.addedBySlot]?.name ?? 'gruppo';
+            const author = authorRaw === 'te' ? 'te' : authorRaw.split(/\s+/)[0] || authorRaw;
+            const dayNums = daysForPlace(p.id);
+
+            return (
+              <li key={p.id} className={`py-4 ${p.visited ? 'opacity-70' : ''}`} data-testid="place-card">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: c.color }}
+                        aria-hidden="true"
+                      />
+                      <h3 className="font-display text-[18px] font-medium text-[#eaf0f6] leading-snug truncate">
+                        {p.name}
+                      </h3>
+                    </div>
+                    <p className="text-[13px] text-[#97a5b9] mt-1 leading-snug tabular-nums">
+                      {c.label}
+                      {p.priority === 'must' && <> · <span className="text-[#a78bfa] font-medium">{pr.label}</span></>}
+                      {' · '}di {author}
+                      {n && <> · <span className="text-[#52d9e6]">a {formatDistance(n.m)}</span></>}
+                      {dayNums.length > 0 && (
+                        <> · <span className="text-[#52d9e6] font-medium">Giorno {dayNums.map((d) => d + 1).join(', ')}</span></>
+                      )}
+                      {p.visited && <> · <span className="text-[#52d9e6]">Visitato</span></>}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => vote(p.id, slot, mine === 'up' ? null : 'up')}
+                    aria-pressed={mine === 'up'}
+                    style={{
+                      borderRadius: 10,
+                      background: mine === 'up' ? '#52d9e6' : 'var(--ms-fill)',
+                      color: mine === 'up' ? '#04242a' : '#eaf0f6'
+                    }}
+                    className="min-h-10 px-3 text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 tabular-nums"
+                    data-testid="place-vote-up"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                    <span>{ups.length}</span>
+                  </button>
+                </div>
+
+                {p.note && <p className="text-[14px] text-[#c3cfdd] mt-1.5 leading-snug">{p.note}</p>}
+                {p.address && <p className="text-[13px] text-[#97a5b9] mt-1 leading-snug">{p.address}</p>}
+
+                <div className="mt-3 flex items-center gap-2">
+                  {onRoute && (
+                    <button
+                      type="button"
+                      onClick={() => onRoute(`${PLACE_ID_PREFIX}${p.id}`)}
+                      style={{ borderRadius: 12 }}
+                      className="flex-1 min-h-11 px-3.5 bg-[#52d9e6] text-[#04242a] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5"
+                      data-testid="place-route"
+                    >
+                      <Navigation className="w-3.5 h-3.5" /> Portami lì
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => showOnMap(p.id)}
+                    style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                    className={`${onRoute ? '' : 'flex-1'} min-h-11 px-3.5 text-[#eaf0f6] text-[14px] font-medium inline-flex items-center justify-center gap-1.5`}
+                    data-testid="place-on-map"
+                  >
+                    <MapIcon className="w-3.5 h-3.5 text-[#52d9e6]" /> Mappa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(open ? null : p.id)}
+                    aria-expanded={open}
+                    aria-label="Altre azioni"
+                    style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                    className="min-h-11 px-3 text-[#eaf0f6] text-[13.5px] font-medium inline-flex items-center justify-center gap-1 shrink-0"
+                  >
+                    <span>Altro</span>
+                    <ChevronDown className={`w-4 h-4 text-[#97a5b9] transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+                  </button>
+                </div>
+
+                <div
+                  className="grid transition-[grid-template-rows] duration-200 ease-out"
+                  style={{ gridTemplateRows: open ? '1fr' : '0fr' }}
+                >
+                  <div className="overflow-hidden">
+                    <div className="pt-2.5 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openPromote(p)}
+                        style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                        className="min-h-11 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+                        data-testid="place-promote-itinerary"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5 text-[#52d9e6]" /> Nell’itinerario
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => markVisited(p.id, !p.visited)}
+                        aria-pressed={p.visited}
+                        style={{
+                          borderRadius: 10,
+                          background: p.visited ? 'rgba(82, 217, 230, 0.16)' : 'var(--ms-fill)',
+                          color: p.visited ? '#52d9e6' : '#eaf0f6'
+                        }}
+                        className="min-h-11 px-3 text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5"
+                        data-testid="place-visited"
+                      >
+                        <Check className="w-3.5 h-3.5" /> {p.visited ? 'Visitato' : 'Segna visitato'}
+                      </button>
+                      <a
+                        href={getNaverMapSearchUrl({ lat: p.lat, lng: p.lng, name: p.name })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                        className="min-h-11 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-[#52d9e6]" /> Naver Map
+                      </a>
+                      <a
+                        href={directionsUrl(p)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                        className="min-h-11 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Navigation className="w-3.5 h-3.5 text-[#52d9e6]" /> Indicazioni
+                      </a>
+                      {p.link && (
+                        <a
+                          href={p.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                          className="min-h-11 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-[#97a5b9]" /> Apri link
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => vote(p.id, slot, mine === 'down' ? null : 'down')}
+                        aria-pressed={mine === 'down'}
+                        style={{
+                          borderRadius: 10,
+                          background: mine === 'down' ? 'rgba(244, 114, 182, 0.18)' : 'var(--ms-fill)',
+                          color: mine === 'down' ? '#f472b6' : '#eaf0f6'
+                        }}
+                        className="min-h-11 px-3 text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 tabular-nums"
+                        data-testid="place-vote-down"
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" /> Passo · {downs.length}
+                      </button>
+                      {p.addedBy === user.id && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSheet({ place: p })}
+                            style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                            className="min-h-11 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-[#97a5b9]" /> Modifica
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removePlace(p.id)}
+                            style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                            className="min-h-11 px-3 text-[13.5px] font-medium text-[#fca5a5] inline-flex items-center justify-center gap-1.5"
+                            data-testid="place-delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Elimina
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        {portals}
+      </div>
+    );
+  }
+
   const chip = (active: boolean) => `motion-choice shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-semibold border ${active ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-slate-300 border-slate-700'}`;
   return (
-    <div className="space-y-4" data-testid="places-view">
+    <div {...swipeProps} className="space-y-4" data-testid="places-view">
       <header className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <h2 className="text-xl font-bold text-white font-display flex items-center gap-2"><Bookmark className="w-5 h-5 text-violet-300" /> Luoghi condivisi</h2>
@@ -421,7 +924,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
         </div>
       )}
 
-      <ul className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
+      <ul key={animKey} className={`space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3 ${animClass}`}>
         {list.map((p) => {
           const c = categoryOf(p.category);
           const pr = priorityOf(p.priority);
@@ -484,13 +987,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    const existingDays = daysForPlace(p.id);
-                    setPromotePlace(p);
-                    setPromoteDayId(existingDays[0] ?? 1);
-                    setPromoteTime(p.category === 'night' || p.category === 'food' ? 'Sera' : 'Pomeriggio');
-                    setPromoteNote(p.note ?? '');
-                  }}
+                  onClick={() => openPromote(p)}
                   className="min-h-[44px] px-3 rounded-xl bg-slate-800 text-[#52d9e6] text-[13px] font-semibold flex items-center justify-center gap-1.5"
                   data-testid="place-promote-itinerary"
                 >
@@ -505,121 +1002,7 @@ export const PlacesView: React.FC<{ onShowMap: () => void; onRoute?: (destinatio
         })}
       </ul>
 
-      {promotePlace &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Aggiungi luogo all'itinerario"
-            className="fixed inset-0 z-[10000] bg-black/70 flex items-end sm:items-center justify-center sm:p-6"
-            onClick={() => setPromotePlace(null)}
-            data-keep-style
-          >
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void addStopToDay(promoteDayId, {
-                  placeId: promotePlace.id,
-                  name: promotePlace.name,
-                  time: promoteTime.trim() || 'Extra',
-                  note: promoteNote.trim(),
-                  lat: promotePlace.lat,
-                  lng: promotePlace.lng,
-                  addedBySlot: slot
-                });
-                setPromotePlace(null);
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#0a1119] border border-white/10 p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-              data-keep-style
-              data-testid="promote-place-sheet"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-base font-semibold text-white">Metti nell’itinerario</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">{promotePlace.name}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPromotePlace(null)}
-                  aria-label="Chiudi"
-                  className="h-9 w-9 rounded-lg text-slate-400 hover:text-white flex items-center justify-center"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div>
-                <label htmlFor="promote-day" className="block text-xs text-slate-300 mb-1">Giorno del viaggio</label>
-                <select
-                  id="promote-day"
-                  value={promoteDayId}
-                  onChange={(e) => setPromoteDayId(Number(e.target.value))}
-                  className="w-full min-h-11 rounded-xl bg-[#101c29] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
-                >
-                  {ITINERARY_DAYS.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      Giorno {d.id + 1} ({d.dateStr.replace(' 2027', '')}) · {d.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="promote-time" className="block text-xs text-slate-300 mb-1">Momento / Orario</label>
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {['Mattina', 'Pranzo', 'Pomeriggio', 'Sera', '20:00'].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setPromoteTime(preset)}
-                      className={`min-h-8 px-2.5 rounded-lg text-xs font-medium ${
-                        promoteTime === preset ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-[#101c29] text-slate-300'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  id="promote-time"
-                  type="text"
-                  value={promoteTime}
-                  onChange={(e) => setPromoteTime(e.target.value)}
-                  maxLength={30}
-                  placeholder="Es. 19:30 o Dopo cena"
-                  className="w-full min-h-11 rounded-xl bg-[#101c29] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="promote-note" className="block text-xs text-slate-300 mb-1">Nota per il gruppo (opzionale)</label>
-                <input
-                  id="promote-note"
-                  type="text"
-                  value={promoteNote}
-                  onChange={(e) => setPromoteNote(e.target.value)}
-                  maxLength={200}
-                  placeholder="Es. consigliato per il pollo fritto"
-                  className="w-full min-h-11 rounded-xl bg-[#101c29] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="submit"
-                  className="flex-1 min-h-11 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-sm font-semibold"
-                  data-testid="promote-place-confirm"
-                >
-                  Aggiungi al Giorno {promoteDayId + 1}
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
-
-      {sheet && <PlaceSheet onClose={() => setSheet(null)} shared={sheet.shared} place={sheet.place} myUid={user.id} mySlot={slot} />}
+      {portals}
     </div>
   );
 };

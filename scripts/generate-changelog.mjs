@@ -1,26 +1,13 @@
 #!/usr/bin/env node
-/**
- * Genera src/data/changelog.generated.json dalla cronologia git: un commit = un aggiornamento con il suo
- * numero di versione. Viene eseguito in automatico da `npm run dev` e `npm run build` (vedi package.json)
- * e dalla pubblicazione su GitHub Pages, quindi la pagina Changelog si aggiorna a ogni push.
- *
- * COME SI NUMERANO LE VERSIONI
- *   - Si seguono i commit del ramo principale (git log --first-parent) dal più vecchio al più recente.
- *   - Dentro ogni "aggiornamento maggiore" (elenco RELEASES qui sotto) il numero finale sale di 1 a ogni
- *     commit, senza limite: 1.1.0, 1.1.1, ... 1.1.10, 1.1.20, 1.1.123 ...
- *   - Per aprire il prossimo aggiornamento maggiore (es. 2.0.0) basta scrivere in fondo al messaggio del commit
- *     una riga "Release: 2.0": quel commit diventa 2.0.0 e si riparte da 2.0.1, 2.0.2, ...
- *     (in alternativa si può aggiungere una riga a RELEASES con l'hash del commit che deve diventare x.y.0).
- *
- * Con un clone "shallow" (come quello di GitHub Actions) scarica da solo il resto della cronologia. Se non è
- * disponibile (copia scaricata come zip) lo script non fa fallire la build: lascia il file com'è e la pagina
- * mostra un avviso.
- */
+/** Changelog: stable Git tags define official releases; intermediate commits are -dev.N.
+ * Historical numbering before the first stable tag is retained. Release: trailers apply only to that legacy history.
+ * Tags must be present in the checkout (CI uses fetch-depth: 0). No tags are fetched on a full local clone. */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMessage, clean } from './changelog-parse.mjs';
+import { tagVersions } from './changelog-versions.mjs';
 
 // ---- CONFIGURAZIONE -------------------------------------------------------------------------------------
 /** `from`: hash (anche corto) del commit che apre quella serie; null = dall'inizio del progetto. */
@@ -99,14 +86,23 @@ commits.forEach((rec, i) => {
 starts.sort((a, b) => a.index - b.index);
 
 const repo = repoUrl();
-const entries = commits.map((rec, i) => {
-  const [sha, date, author, subject, body = ''] = rec.split(SEP_FIELD);
+const tags = new Map();
+for (const tag of git('tag', '--merged', 'HEAD').trim().split('\n').filter(Boolean)) {
+  const sha = git('rev-parse', `${tag}^{commit}`).trim();
+  tags.set(sha, [...(tags.get(sha) ?? []), tag]);
+}
+const legacy = hashes.map((_, i) => {
   let start = starts[0];
   for (const s of starts) if (s.index <= i) start = s;
-  const patch = i - start.index;
+  return { version: `${start.series}.${i - start.index}`, release: i === start.index };
+});
+const versions = tagVersions(hashes, tags, legacy);
+const entries = commits.map((rec, i) => {
+  const [sha, date, author, subject, body = ''] = rec.split(SEP_FIELD);
   const { title, items, content } = parseMessage(subject ?? '', body);
   return {
-    version: `${start.series}.${patch}`,
+    version: versions[i].version,
+    status: versions[i].status,
     sha,
     short: sha.slice(0, 7),
     date,
@@ -114,7 +110,7 @@ const entries = commits.map((rec, i) => {
     title,
     content,
     items,
-    release: patch === 0,
+    release: versions[i].release,
     url: `${repo}/commit/${sha}`
   };
 });

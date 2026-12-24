@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Check, PackageCheck, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
+import { Check, PackageCheck, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { isSlot } from '../../types/expenses';
 import { PACKING_CATEGORIES, type PackingCategory } from '../../types/packing';
@@ -26,7 +26,11 @@ export const CommonPackingPanel: React.FC = () => {
   const [carrierSlot, setCarrierSlot] = useState<TravelerSlotId | null>(mySlot);
   const [note, setNote] = useState('');
 
-  const nameOf = (s: TravelerSlotId) => (s === mySlot ? 'Tu' : travelers.find((t) => t.id === s)?.name ?? s);
+  const nameOf = (s: TravelerSlotId) => {
+    if (s === mySlot) return 'Tu';
+    const raw = travelers.find((t) => t.id === s)?.name ?? s;
+    return raw.trim().split(/\s+/)[0] || raw;
+  };
   const fullNameOf = (s: TravelerSlotId) => travelers.find((t) => t.id === s)?.name ?? s;
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -50,64 +54,71 @@ export const CommonPackingPanel: React.FC = () => {
 
   return (
     <div className="space-y-4" data-testid="common-packing-panel">
-      <section className="rounded-xl bg-[#101c29] p-4 sm:p-5 space-y-3" data-keep-style>
+      <section
+        className="max-lg:pt-2 lg:rounded-xl lg:bg-[#101c29] lg:p-5 space-y-3"
+        data-keep-style
+      >
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-display text-base font-semibold text-white flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#52d9e6] shrink-0" aria-hidden="true" />
-              Oggetti in comune (uno per tutti)
+          <div className="min-w-0">
+            <h3 className="font-display text-[19px] lg:text-base font-medium lg:font-semibold text-[#eaf0f6]">
+              Oggetti in comune
             </h3>
-            <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-              Cose che basta portare in una sola valigia: assegnate chi le porta per evitare doppioni o dimenticanze.
+            <p className="mt-0.5 text-[13.5px] text-[#97a5b9] leading-snug">
+              Uno per il gruppo: assegnate chi lo mette in valigia.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {!adding && (
-              <button
-                type="button"
-                onClick={() => setAdding(true)}
-                data-keep-style
-                className={`min-h-10 px-3.5 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
-                data-testid="common-add-btn"
-              >
-                <Plus className="w-4 h-4" strokeWidth={2.5} /> Aggiungi
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-white/[0.08]">
-          <div>
-            <div className="text-xs text-slate-400">Assegnati</div>
-            <div className="mt-0.5 text-lg font-bold font-display tabular-nums text-white">
-              {assignedCount}/{items.length}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-slate-400">Già in valigia</div>
-            <div className="mt-0.5 text-lg font-bold font-display tabular-nums text-[#52d9e6]">
-              {packedCount}/{items.length}
-            </div>
-          </div>
-          <div className="col-span-2 sm:col-span-1 flex items-end justify-start sm:justify-end">
+          {!adding && (
             <button
               type="button"
-              onClick={() => void restoreRecommendedCommonItems()}
+              onClick={() => setAdding(true)}
               data-keep-style
-              className={`min-h-9 px-3 rounded-lg bg-[#0a1119] hover:bg-[#152231] text-xs font-medium text-slate-300 inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
+              style={{ borderRadius: 12 }}
+              className={`min-h-11 px-3.5 bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${FOCUS_RING}`}
+              data-testid="common-add-btn"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#52d9e6]" /> Ripristina consigliati
+              <Plus className="w-4 h-4" strokeWidth={2.4} /> Aggiungi
             </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[rgba(234,240,246,0.11)]">
+          <div className="flex items-baseline gap-5">
+            <div>
+              <span className="text-[12.5px] text-[#97a5b9] block">Assegnati</span>
+              <span className="text-[20px] font-medium font-display tabular-nums text-[#eaf0f6]">
+                {assignedCount}/{items.length}
+              </span>
+            </div>
+            <div>
+              <span className="text-[12.5px] text-[#97a5b9] block">In valigia</span>
+              <span className="text-[20px] font-medium font-display tabular-nums text-[#52d9e6]">
+                {packedCount}/{items.length}
+              </span>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void restoreRecommendedCommonItems()}
+            data-keep-style
+            style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+            className={`min-h-10 px-3 text-[13px] font-medium text-[#eaf0f6] inline-flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-[#52d9e6]" /> Ripristina consigliati
+          </button>
         </div>
       </section>
 
       {adding && (
-        <form onSubmit={(e) => void handleAdd(e)} className="rounded-xl bg-[#101c29] p-4 sm:p-5 space-y-3" data-keep-style data-testid="common-add-form">
-          <div className="font-display text-sm font-semibold text-white">Nuovo oggetto in comune</div>
+        <form
+          onSubmit={(e) => void handleAdd(e)}
+          className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-4 lg:rounded-xl lg:bg-[#101c29] lg:p-5 space-y-3"
+          data-keep-style
+          data-testid="common-add-form"
+        >
+          <div className="font-display text-[16px] font-medium text-[#eaf0f6]">Nuovo oggetto in comune</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="cm-title" className="block text-xs text-slate-300 mb-1">Oggetto</label>
+              <label htmlFor="cm-title" className="block text-[13px] text-[#97a5b9] mb-1">Oggetto</label>
               <input
                 id="cm-title"
                 type="text"
@@ -117,37 +128,42 @@ export const CommonPackingPanel: React.FC = () => {
                 maxLength={100}
                 autoFocus
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 px-3.5 text-[15px] text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
                 data-testid="common-title-input"
               />
             </div>
             <div>
-              <label htmlFor="cm-cat" className="block text-xs text-slate-300 mb-1">Categoria</label>
+              <label htmlFor="cm-cat" className="block text-[13px] text-[#97a5b9] mb-1">Categoria</label>
               <select
                 id="cm-cat"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as PackingCategory)}
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 px-3 text-[14px] text-[#eaf0f6] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
               >
                 {PACKING_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
+                  <option key={c.id} value={c.id} className="bg-[#0a1119] text-[#eaf0f6]">{c.label}</option>
                 ))}
               </select>
             </div>
           </div>
 
           <div>
-            <span className="block text-xs text-slate-300 mb-1.5">Chi lo porta</span>
+            <span className="block text-[13px] text-[#97a5b9] mb-1.5">Chi lo porta</span>
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setCarrierSlot(null)}
                 aria-pressed={carrierSlot === null}
                 data-keep-style
-                className={`min-h-9 px-3 rounded-lg text-xs font-medium transition-colors ${FOCUS_RING} ${
-                  carrierSlot === null ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-[#0a1119] text-slate-300'
-                }`}
+                style={{
+                  borderRadius: 10,
+                  background: carrierSlot === null ? '#52d9e6' : 'var(--ms-fill)',
+                  color: carrierSlot === null ? '#04242a' : '#eaf0f6'
+                }}
+                className={`min-h-9 px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${FOCUS_RING}`}
               >
                 Da decidere
               </button>
@@ -158,9 +174,12 @@ export const CommonPackingPanel: React.FC = () => {
                   onClick={() => setCarrierSlot(s)}
                   aria-pressed={carrierSlot === s}
                   data-keep-style
-                  className={`min-h-9 px-3 rounded-lg text-xs font-medium transition-colors ${FOCUS_RING} ${
-                    carrierSlot === s ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-[#0a1119] text-slate-300'
-                  }`}
+                  style={{
+                    borderRadius: 10,
+                    background: carrierSlot === s ? '#52d9e6' : 'var(--ms-fill)',
+                    color: carrierSlot === s ? '#04242a' : '#eaf0f6'
+                  }}
+                  className={`min-h-9 px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${FOCUS_RING}`}
                 >
                   {nameOf(s)}
                 </button>
@@ -169,7 +188,7 @@ export const CommonPackingPanel: React.FC = () => {
           </div>
 
           <div>
-            <label htmlFor="cm-note" className="block text-xs text-slate-300 mb-1">Nota (opzionale)</label>
+            <label htmlFor="cm-note" className="block text-[13px] text-[#97a5b9] mb-1">Nota (facoltativa)</label>
             <input
               id="cm-note"
               type="text"
@@ -178,7 +197,8 @@ export const CommonPackingPanel: React.FC = () => {
               placeholder="Es. metterlo in stiva o nello zaino"
               maxLength={240}
               data-keep-style
-              className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+              style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+              className="w-full min-h-11 px-3.5 text-[14px] text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
             />
           </div>
 
@@ -187,7 +207,8 @@ export const CommonPackingPanel: React.FC = () => {
               type="submit"
               disabled={!title.trim()}
               data-keep-style
-              className={`min-h-10 px-5 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] disabled:opacity-40 text-[#04242a] text-xs sm:text-sm font-semibold transition-colors ${FOCUS_RING}`}
+              style={{ borderRadius: 12 }}
+              className={`min-h-11 px-5 bg-[#52d9e6] hover:bg-[#6ae2ee] disabled:opacity-40 text-[#04242a] text-[14px] font-semibold transition-colors ${FOCUS_RING}`}
               data-testid="common-save-btn"
             >
               Salva oggetto
@@ -196,7 +217,7 @@ export const CommonPackingPanel: React.FC = () => {
               type="button"
               onClick={() => setAdding(false)}
               data-keep-style
-              className={`min-h-10 px-3 rounded-xl text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition-colors ${FOCUS_RING}`}
+              className={`min-h-11 px-3 text-[14px] font-medium text-[#97a5b9] hover:text-white transition-colors ${FOCUS_RING}`}
             >
               Annulla
             </button>
@@ -205,13 +226,13 @@ export const CommonPackingPanel: React.FC = () => {
       )}
 
       {items.length === 0 ? (
-        <div className="rounded-xl bg-[#101c29] p-6 text-center space-y-2" data-keep-style>
-          <PackageCheck className="w-6 h-6 text-slate-500 mx-auto" />
-          <p className="text-sm font-medium text-slate-200">Nessun oggetto in comune</p>
-          <p className="text-xs text-slate-400">Aggiungi un oggetto o ripristina la lista consigliata per l’appartamento.</p>
+        <div className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:py-6 lg:rounded-xl lg:bg-[#101c29] lg:p-6 text-center space-y-2" data-keep-style>
+          <PackageCheck className="w-6 h-6 text-[#97a5b9] mx-auto" />
+          <p className="text-[15px] font-medium text-[#eaf0f6]">Nessun oggetto in comune</p>
+          <p className="text-[13.5px] text-[#97a5b9]">Aggiungi un oggetto o ripristina la lista consigliata per l’appartamento.</p>
         </div>
       ) : (
-        <div className="rounded-xl bg-[#101c29] divide-y divide-white/10 px-4" data-keep-style>
+        <div className="lg:rounded-xl lg:bg-[#101c29] lg:px-4 divide-y divide-[rgba(234,240,246,0.11)] max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)]" data-keep-style>
           {items.map((item) => {
             const catLabel = PACKING_CATEGORIES.find((c) => c.id === item.category)?.label ?? item.category;
             const leaverAssigned = item.carrierSlot === LEAVER_SLOT;
@@ -224,29 +245,37 @@ export const CommonPackingPanel: React.FC = () => {
                   onClick={() => void upsertCommonItem({ ...item, packed: !item.packed })}
                   aria-label={`${item.title}: ${item.packed ? 'in valigia, tocca per togliere' : 'non ancora in valigia'}`}
                   data-keep-style
-                  className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${FOCUS_RING} ${
-                    item.packed
-                      ? 'bg-[#52d9e6] border-[#52d9e6] text-[#04242a]'
-                      : 'bg-[#0a1119] border-white/20 text-transparent hover:border-[#52d9e6]'
-                  }`}
+                  className={`mt-0.5 flex h-11 w-9 shrink-0 items-start pt-0.5 justify-start ${FOCUS_RING}`}
                 >
-                  <Check className="w-4 h-4" strokeWidth={2.75} />
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 7,
+                      display: 'grid',
+                      placeItems: 'center',
+                      background: item.packed ? '#52d9e6' : 'transparent',
+                      border: item.packed ? '1.5px solid #52d9e6' : '1.5px solid rgba(234, 240, 246, 0.24)',
+                      color: item.packed ? '#04242a' : 'transparent'
+                    }}
+                  >
+                    <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
+                  </span>
                 </button>
 
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className={`text-sm font-semibold ${item.packed ? 'line-through text-slate-400' : 'text-white'}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className={`text-[15.5px] font-medium leading-snug ${item.packed ? 'line-through text-[#97a5b9]' : 'text-[#eaf0f6]'}`}>
                       {item.title}
                     </span>
-                    <span className="text-[11px] text-slate-400">{catLabel}</span>
+                    <span className="text-[12.5px] text-[#97a5b9] shrink-0">{catLabel.split(' ')[0]}</span>
                   </div>
 
-                  {item.note && <p className="text-xs text-slate-300 leading-snug">{item.note}</p>}
+                  {item.note && <p className="text-[13.5px] text-[#97a5b9] leading-snug">{item.note}</p>}
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[11px] text-slate-400 mr-0.5">Lo porta:</span>
                     {item.carrierSlot === null && (
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300">
+                      <span className="text-[12.5px] font-medium text-[#fbbf24] mr-1">
                         Da assegnare
                       </span>
                     )}
@@ -259,10 +288,13 @@ export const CommonPackingPanel: React.FC = () => {
                           onClick={() => void upsertCommonItem({ ...item, carrierSlot: active ? null : s })}
                           aria-pressed={active}
                           data-keep-style
-                          className={`min-h-7 px-2.5 rounded-md text-[11px] font-medium transition-colors ${FOCUS_RING} ${
-                            active
-                              ? 'bg-[#52d9e6] text-[#04242a] font-semibold'
-                              : 'bg-[#0a1119] text-slate-400 hover:text-slate-200'
+                          style={{
+                            borderRadius: 8,
+                            background: active ? '#52d9e6' : 'var(--ms-fill)',
+                            color: active ? '#04242a' : '#97a5b9'
+                          }}
+                          className={`min-h-8 px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${FOCUS_RING} ${
+                            active ? 'font-semibold' : 'hover:text-[#eaf0f6]'
                           }`}
                         >
                           {nameOf(s)}
@@ -272,11 +304,11 @@ export const CommonPackingPanel: React.FC = () => {
                   </div>
 
                   {leaverAssigned && (
-                    <p className="text-[11px] text-amber-300 flex items-start gap-1.5 pt-0.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        {fullNameOf(LEAVER_SLOT)} riparte il 10 marzo: se l’oggetto serve fino al 19, meglio lasciarlo in casa o assegnarlo a chi resta.
-                      </span>
+                    <p
+                      className="text-[12.5px] text-[#fbbf24] leading-snug pl-2.5 py-0.5 mt-1"
+                      style={{ borderLeft: '2px solid #fbbf24' }}
+                    >
+                      {fullNameOf(LEAVER_SLOT)} riparte il 10 marzo: se serve fino al 19, meglio lasciarlo in casa o assegnarlo a chi resta.
                     </p>
                   )}
                 </div>
@@ -286,7 +318,7 @@ export const CommonPackingPanel: React.FC = () => {
                   onClick={() => void removeCommonItem(item.id)}
                   aria-label={`Elimina ${item.title}`}
                   data-keep-style
-                  className={`min-h-9 min-w-9 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-white/[0.06] flex items-center justify-center shrink-0 transition-colors ${FOCUS_RING}`}
+                  className={`min-h-11 min-w-10 rounded-lg text-[#97a5b9] hover:text-[#fca5a5] flex items-center justify-center shrink-0 transition-colors ${FOCUS_RING}`}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

@@ -124,12 +124,12 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
   return (
     <div className="space-y-4" data-testid="tax-free-tracker">
       {/* Riepilogo */}
-      <section className="rounded-xl bg-[#101c29] p-4 sm:p-5 space-y-3" data-keep-style>
+      <section className="max-lg:pt-2 lg:rounded-xl lg:bg-[#101c29] lg:p-5 space-y-3" data-keep-style>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-display text-base font-semibold text-white">Tax-Free Corea</h3>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Acquisti personali sopra i {TAX_FREE_MIN_KRW.toLocaleString('it-IT')} ₩ · salvati sul telefono anche offline.
+            <h3 className="font-display text-[19px] lg:text-base font-medium lg:font-semibold text-[#eaf0f6]">Tax-Free Corea</h3>
+            <p className="mt-0.5 text-[13.5px] lg:text-xs text-[#97a5b9]">
+              Acquisti sopra i {TAX_FREE_MIN_KRW.toLocaleString('it-IT')} ₩ · salvati sul telefono anche offline.
             </p>
           </div>
           {!adding && (
@@ -137,32 +137,33 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
               type="button"
               onClick={() => setAdding(true)}
               data-keep-style
-              className={`min-h-11 px-3.5 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${FOCUS_RING}`}
+              style={{ borderRadius: 12 }}
+              className={`min-h-11 px-3.5 bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${FOCUS_RING}`}
               data-testid="taxfree-add-open"
             >
-              <Plus className="w-4 h-4" strokeWidth={2.5} /> Aggiungi
+              <Plus className="w-4 h-4" strokeWidth={2.4} /> Aggiungi
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pt-1 border-t border-white/[0.08]">
+        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[rgba(234,240,246,0.11)]">
           <div>
-            <div className="text-xs text-slate-400">Da passare a Incheon</div>
-            <div className="mt-0.5 text-lg font-bold font-display tabular-nums text-white">
+            <div className="text-[12.5px] text-[#97a5b9]">Da passare a Incheon</div>
+            <div className="mt-0.5 text-[20px] font-medium font-display tabular-nums text-[#eaf0f6]">
               {stats.kioskCount} {stats.kioskCount === 1 ? 'ricevuta' : 'ricevute'}
             </div>
-            <div className="text-xs tabular-nums text-amber-300">
+            <div className="text-[12.5px] tabular-nums text-[#fbbf24]">
               {stats.kioskRefundKrw > 0
-                ? `stima rimborso ~${fmtKrw(stats.kioskRefundKrw)} (${formatEur(stats.kioskRefundEurCents)})`
+                ? `~${fmtKrw(stats.kioskRefundKrw)} (${formatEur(stats.kioskRefundEurCents)})`
                 : 'nessuna in attesa'}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-400">Già sistemati</div>
-            <div className="mt-0.5 text-lg font-bold font-display tabular-nums text-white">
+            <div className="text-[12.5px] text-[#97a5b9]">Già sistemati</div>
+            <div className="mt-0.5 text-[20px] font-medium font-display tabular-nums text-[#eaf0f6]">
               {stats.doneCount} {stats.doneCount === 1 ? 'acquisto' : 'acquisti'}
             </div>
-            <div className="text-xs tabular-nums text-slate-400">
+            <div className="text-[12.5px] tabular-nums text-[#97a5b9]">
               {stats.doneSpend > 0 ? `totale ${fmtKrw(stats.doneSpend)}` : 'cassa o già ritirati'}
             </div>
           </div>
@@ -171,12 +172,12 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
 
       {/* Modulo nuovo acquisto */}
       {adding && (
-        <form onSubmit={addItem} className="rounded-xl bg-[#101c29] p-4 sm:p-5 space-y-3.5" data-keep-style data-testid="taxfree-form">
-          <div className="font-display text-sm font-semibold text-white">Nuovo acquisto Tax-Free</div>
+        <form onSubmit={addItem} className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-4 lg:rounded-xl lg:bg-[#101c29] lg:p-5 space-y-3.5" data-keep-style data-testid="taxfree-form">
+          <div className="font-display text-[16px] font-medium text-[#eaf0f6]">Nuovo acquisto Tax-Free</div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="tf-store" className="block text-xs text-slate-300 mb-1">Negozio</label>
+              <label htmlFor="tf-store" className="block text-[13px] text-[#97a5b9] mb-1">Negozio</label>
               <input
                 id="tf-store"
                 type="text"
@@ -189,15 +190,16 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
                 maxLength={60}
                 autoFocus
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 px-3.5 text-[15px] text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
                 data-testid="taxfree-store"
               />
             </div>
 
             <div>
-              <label htmlFor="tf-amount" className="block text-xs text-slate-300 mb-1">Importo (KRW)</label>
+              <label htmlFor="tf-amount" className="block text-[13px] text-[#97a5b9] mb-1">Importo (KRW)</label>
               <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">₩</span>
+                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[#97a5b9]">₩</span>
                 <input
                   id="tf-amount"
                   type="text"
@@ -209,7 +211,8 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
                   }}
                   placeholder="45000"
                   data-keep-style
-                  className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 pl-7 pr-3 text-sm font-semibold tabular-nums text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                  style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                  className="w-full min-h-11 pl-8 pr-3 text-[15px] font-semibold tabular-nums text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
                   data-testid="taxfree-amount"
                 />
               </div>
@@ -217,25 +220,25 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
           </div>
 
           {belowMin && (
-            <p className="text-xs text-amber-300 flex items-start gap-1.5">
+            <p className="text-[13px] text-[#fbbf24] flex items-start gap-1.5">
               <CircleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-              Sotto i 15.000 ₩: in Corea il Tax-Free si applica da 15.000 ₩ per singolo scontrino.
+              Sotto i 15.000 ₩: in Corea il Tax-Free parte da 15.000 ₩ per scontrino.
             </p>
           )}
           {aboveInstantMax && (
-            <p className="text-xs text-amber-300 flex items-start gap-1.5">
+            <p className="text-[13px] text-[#fbbf24] flex items-start gap-1.5">
               <CircleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-              Oltre 1.000.000 ₩ a scontrino il rimborso non è immediato in cassa ma va fatto al chiosco a Incheon.
+              Oltre 1.000.000 ₩ il rimborso va fatto al chiosco a Incheon.
             </p>
           )}
 
           <div>
-            <span className="block text-xs text-slate-300 mb-1.5">Stato rimborso</span>
+            <span className="block text-[13px] text-[#97a5b9] mb-1.5">Stato rimborso</span>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Stato rimborso">
               {(
                 [
-                  ['kiosk', 'Da passare a Incheon'],
-                  ['instant', 'Già detassato in cassa']
+                  ['kiosk', 'Chiosco Incheon'],
+                  ['instant', 'Detassato in cassa']
                 ] as const
               ).map(([id, label]) => {
                 const selected = status === id;
@@ -247,8 +250,13 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
                     aria-checked={selected}
                     onClick={() => setStatus(id)}
                     data-keep-style
-                    className={`min-h-11 rounded-xl px-3 text-xs sm:text-sm font-medium transition-colors ${FOCUS_RING} ${
-                      selected ? 'bg-[#52d9e6] text-[#04242a] font-semibold' : 'bg-[#0a1119] text-slate-200 hover:bg-white/[0.06]'
+                    style={{
+                      borderRadius: 12,
+                      background: selected ? '#52d9e6' : 'var(--ms-fill)',
+                      color: selected ? '#04242a' : '#eaf0f6'
+                    }}
+                    className={`min-h-11 px-3 text-[13.5px] font-medium transition-colors ${FOCUS_RING} ${
+                      selected ? 'font-semibold' : ''
                     }`}
                   >
                     {label}
@@ -260,18 +268,19 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="tf-date" className="block text-xs text-slate-300 mb-1">Data</label>
+              <label htmlFor="tf-date" className="block text-[13px] text-[#97a5b9] mb-1">Data</label>
               <input
                 id="tf-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 px-3 text-[14px] text-[#eaf0f6] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
               />
             </div>
             <div>
-              <label htmlFor="tf-note" className="block text-xs text-slate-300 mb-1">Nota (opzionale)</label>
+              <label htmlFor="tf-note" className="block text-[13px] text-[#97a5b9] mb-1">Nota (facoltativa)</label>
               <input
                 id="tf-note"
                 type="text"
@@ -280,13 +289,14 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
                 placeholder="Es. busta Global Blue in valigia"
                 maxLength={120}
                 data-keep-style
-                className="w-full min-h-11 rounded-xl bg-[#0a1119] border border-white/10 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#52d9e6]"
+                style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                className="w-full min-h-11 px-3.5 text-[14px] text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
               />
             </div>
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-rose-300 flex items-center gap-1.5">
+            <p role="alert" className="text-[13px] text-[#fca5a5] flex items-center gap-1.5">
               <CircleAlert className="w-3.5 h-3.5 shrink-0" /> {error}
             </p>
           )}
@@ -295,7 +305,8 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
             <button
               type="submit"
               data-keep-style
-              className={`flex-1 sm:flex-none sm:px-6 min-h-11 rounded-xl bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-sm font-semibold transition-colors ${FOCUS_RING}`}
+              style={{ borderRadius: 12 }}
+              className={`flex-1 sm:flex-none sm:px-6 min-h-11 bg-[#52d9e6] hover:bg-[#6ae2ee] text-[#04242a] text-[14px] font-semibold transition-colors ${FOCUS_RING}`}
               data-testid="taxfree-save"
             >
               Salva acquisto
@@ -307,7 +318,8 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
                 setError(null);
               }}
               data-keep-style
-              className={`min-h-11 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-sm font-medium transition-colors ${FOCUS_RING}`}
+              style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+              className={`min-h-11 px-4 text-[#eaf0f6] text-[14px] font-medium transition-colors ${FOCUS_RING}`}
             >
               Annulla
             </button>
@@ -317,15 +329,15 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
 
       {/* Elenco acquisti */}
       {items.length === 0 ? (
-        <div className="rounded-xl bg-[#101c29] px-4 py-7 text-center space-y-2" data-keep-style>
-          <Receipt className="w-6 h-6 text-slate-500 mx-auto" aria-hidden="true" />
-          <p className="text-sm font-medium text-slate-200">Nessun acquisto Tax-Free segnato</p>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-            Quando fai acquisti da 15.000 ₩ in su (Olive Young, abbigliamento, elettronica, souvenir), segnali qui per ricordare cosa passare al chiosco a Incheon.
+        <div className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:py-6 lg:rounded-xl lg:bg-[#101c29] lg:px-4 lg:py-7 text-center space-y-2" data-keep-style>
+          <Receipt className="w-6 h-6 text-[#97a5b9] mx-auto" aria-hidden="true" />
+          <p className="text-[15px] font-medium text-[#eaf0f6]">Nessun acquisto Tax-Free segnato</p>
+          <p className="text-[13.5px] text-[#97a5b9] max-w-sm mx-auto leading-relaxed">
+            Segna qui gli acquisti da 15.000 ₩ in su per ricordare cosa scansionare al chiosco a Incheon prima del bagaglio in stiva.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-white/10 border-t border-white/10">
+        <div className="divide-y divide-[rgba(234,240,246,0.11)] border-t border-[rgba(234,240,246,0.11)]">
           {items.map((item) => {
             const meta = STATUS_META[item.status];
             const refundKrw = estimateRefundKrw(item.amountKrw);
@@ -394,8 +406,8 @@ export const TaxFreeTracker: React.FC<TaxFreeTrackerProps> = ({ uid, rates, onCo
       )}
 
       {/* Promemoria compatto per Incheon */}
-      <details className="rounded-xl bg-[#101c29] px-4 py-3 text-xs text-slate-300" data-keep-style>
-        <summary className="cursor-pointer font-semibold text-slate-200 select-none min-h-8 flex items-center">
+      <details className="max-lg:border-t max-lg:border-[rgba(234,240,246,0.11)] max-lg:pt-3 lg:rounded-xl lg:bg-[#101c29] lg:px-4 lg:py-3 text-[13.5px] lg:text-xs text-[#97a5b9]" data-keep-style>
+        <summary className="cursor-pointer font-medium text-[#eaf0f6] select-none min-h-11 flex items-center">
           Come funziona il rimborso a Incheon
         </summary>
         <ul className="mt-2.5 space-y-1.5 list-disc pl-4 text-slate-400 leading-relaxed marker:text-[#52d9e6]">

@@ -6,6 +6,9 @@ import { PACKING_CATEGORIES, PACKING_LOCATIONS } from '../types/packing';
 import { useMediaQuery } from '../pwa';
 import { CommonPackingPanel } from './packing/CommonPackingPanel';
 import { useCommonPacking } from '../services/commonPackingService';
+import { useSwipeTabs } from '../utils/useSwipeTabs';
+
+const PACKING_SUBTABS = ['my_list', 'common_items', 'shared_lists'] as const;
 import {
   Luggage,
   CheckCircle2,
@@ -88,6 +91,9 @@ export const PackingListView: React.FC = () => {
   const [isIntegrationsModalOpen, setIsIntegrationsModalOpen] = useState(false);
   const [isAddCustomOpen, setIsAddCustomOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { swipeProps, animClass, animKey } = useSwipeTabs(PACKING_SUBTABS, activeSubTab, setActiveSubTab, {
+    disabled: isAddCustomOpen || isShareModalOpen || isIntegrationsModalOpen
+  });
 
   // Campi form nuovo oggetto
   const [newTitle, setNewTitle] = useState('');
@@ -403,15 +409,727 @@ export const PackingListView: React.FC = () => {
     return sharedLists.find((l) => l.ownerId === selectedSharedOwnerId) || null;
   }, [sharedLists, selectedSharedOwnerId]);
 
-  return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
+  const cycleItemLocation = (item: PackingItem) => {
+    const order: PackingLocation[] = ['backpack', 'cabin', 'checked'];
+    const cur = item.location || 'checked';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    void handleUpdateItemLocation(item.id, next);
+  };
+
+  const modals = (
+    <>
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 border border-teal-500/60 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs animate-bounce">
-          <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0" />
+        <div
+          className="fixed bottom-20 lg:bottom-6 left-4 right-4 lg:left-auto lg:right-6 z-50 bg-[#0a1119] border border-[rgba(234,240,246,0.24)] text-[#eaf0f6] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-[13.5px]"
+          data-keep-style
+        >
+          <CheckCircle2 className="w-4 h-4 text-[#52d9e6] shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
+
+      {isShareModalOpen && (
+        <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 bg-black/75" data-keep-style>
+          <div className="bg-[#0a1119] border border-white/10 rounded-t-2xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))]" data-keep-style>
+            <div className="flex items-center justify-between border-b border-[rgba(234,240,246,0.11)] pb-3">
+              <h3 className="font-display text-[18px] font-medium text-[#eaf0f6]">Condividi la tua valigia</h3>
+              <button
+                onClick={() => setIsShareModalOpen(false)}
+                aria-label="Chiudi"
+                className="text-[#97a5b9] hover:text-white h-11 w-11 rounded-xl flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-[13.5px] text-[#97a5b9] leading-relaxed">
+              Scegli chi può vedere la tua lista in sola lettura per coordinarsi su caricabatterie, phon e adattatori.
+            </p>
+
+            <div className="divide-y divide-[rgba(234,240,246,0.11)] border-y border-[rgba(234,240,246,0.11)]">
+              {group
+                .filter((m) => m.id !== currentUser.id)
+                .map((member) => {
+                  const isShared = myList.sharedWith.includes(member.id);
+                  return (
+                    <div key={member.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#1b2b3d] border border-white/15 text-[#eaf0f6] font-semibold flex items-center justify-center text-xs overflow-hidden shrink-0">
+                          {member.avatarUrl ? (
+                            <img src={member.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            member.firstName.slice(0, 1) + member.lastName.slice(0, 1)
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[14.5px] font-medium text-[#eaf0f6] truncate">
+                            {member.firstName} {member.lastName}
+                          </div>
+                          <div className="text-[12.5px] text-[#97a5b9]">
+                            {member.travelerId === 't1' ? '8 notti' : '17 notti'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleToggleShareWith(member.id)}
+                        style={{
+                          borderRadius: 10,
+                          background: isShared ? '#52d9e6' : 'var(--ms-fill)',
+                          color: isShared ? '#04242a' : '#eaf0f6'
+                        }}
+                        className="min-h-10 px-3.5 text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        {isShared ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Condivisa</span>
+                          </>
+                        ) : (
+                          <span>Condividi</span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1 text-[13px]">
+              <button
+                onClick={handleShareWithAll}
+                style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                className="min-h-10 px-3.5 text-[#52d9e6] font-semibold"
+              >
+                Condividi con tutti ({Math.max(0, group.length - 1)})
+              </button>
+              <button
+                onClick={handleMakePrivate}
+                className="min-h-10 px-3 text-[#97a5b9] hover:text-white"
+              >
+                Rendi privata
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isIntegrationsModalOpen && (
+        <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 bg-black/75" data-keep-style>
+          <div className="bg-[#0a1119] border border-white/10 rounded-t-2xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))]" data-keep-style>
+            <div className="flex items-center justify-between border-b border-[rgba(234,240,246,0.11)] pb-3">
+              <h3 className="font-display text-[18px] font-medium text-[#eaf0f6]">Calendario e condivisione</h3>
+              <button
+                onClick={() => setIsIntegrationsModalOpen(false)}
+                aria-label="Chiudi"
+                className="text-[#97a5b9] hover:text-white h-11 w-11 rounded-xl flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-[rgba(234,240,246,0.11)]">
+              <button
+                onClick={handleNativeShare}
+                className="w-full py-3.5 text-left flex items-start gap-3"
+              >
+                <Share2 className="w-5 h-5 text-[#52d9e6] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[15px] font-medium text-[#eaf0f6]">Invia alle app del telefono</div>
+                  <p className="text-[13px] text-[#97a5b9] mt-0.5">Note, Promemoria, WhatsApp o Telegram.</p>
+                </div>
+              </button>
+
+              <button
+                onClick={handleDownloadIcs}
+                className="w-full py-3.5 text-left flex items-start gap-3"
+              >
+                <Download className="w-5 h-5 text-[#52d9e6] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[15px] font-medium text-[#eaf0f6]">Promemoria calendario (.ics)</div>
+                  <p className="text-[13px] text-[#97a5b9] mt-0.5">Avviso al 28 febbraio con gli oggetti ancora da spuntare.</p>
+                </div>
+              </button>
+
+              <button
+                onClick={handleOpenKeep}
+                className="w-full py-3.5 text-left flex items-start gap-3"
+              >
+                <ExternalLink className="w-5 h-5 text-[#fbbf24] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[15px] font-medium text-[#eaf0f6]">Apri Google Keep</div>
+                  <p className="text-[13px] text-[#97a5b9] mt-0.5">Copia l’elenco negli appunti e apre una nuova nota.</p>
+                </div>
+              </button>
+
+              <button
+                onClick={handleCopyText}
+                className="w-full py-3.5 text-left flex items-start gap-3"
+              >
+                <Copy className="w-5 h-5 text-[#a78bfa] shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[15px] font-medium text-[#eaf0f6]">Copia come testo</div>
+                  <p className="text-[13px] text-[#97a5b9] mt-0.5">Elenco ordinato per categoria, pronto da incollare.</p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isAddCustomOpen && (
+        <div className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 bg-black/75" data-keep-style>
+          <div className="bg-[#0a1119] border border-white/10 rounded-t-2xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto pb-[calc(1.25rem+env(safe-area-inset-bottom))]" data-keep-style>
+            <div className="flex items-center justify-between border-b border-[rgba(234,240,246,0.11)] pb-3">
+              <h3 className="font-display text-[18px] font-medium text-[#eaf0f6]">Nuovo oggetto</h3>
+              <button
+                onClick={() => setIsAddCustomOpen(false)}
+                aria-label="Chiudi"
+                className="text-[#97a5b9] hover:text-white h-11 w-11 rounded-xl flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCustomItem} className="space-y-4 text-[14px]">
+              <div>
+                <label className="block text-[13px] text-[#97a5b9] mb-1">Nome oggetto</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Es. Phon da viaggio, auricolari…"
+                  value={newTitle}
+                  maxLength={PACKING_LIMITS.title}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                  className="w-full min-h-11 px-3.5 text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] text-[#97a5b9] mb-1">Categoria</label>
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value as PackingCategory)}
+                    style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                    className="w-full min-h-11 px-3 text-[#eaf0f6] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
+                  >
+                    {PACKING_CATEGORIES.map((cat) => (
+                      <option key={cat.id} value={cat.id} className="bg-[#0a1119] text-[#eaf0f6]">
+                        {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[13px] text-[#97a5b9] mb-1">Quantità</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={newQuantity}
+                    onChange={(e) => setNewQuantity(parseInt(e.target.value) || 1)}
+                    style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                    className="w-full min-h-11 px-3.5 text-[#eaf0f6] tabular-nums focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] text-[#97a5b9] mb-1.5">Bagaglio</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {PACKING_LOCATIONS.map((loc) => {
+                    const isSelected = newLocation === loc.id;
+                    return (
+                      <button
+                        key={loc.id}
+                        type="button"
+                        onClick={() => setNewLocation(loc.id)}
+                        style={{
+                          borderRadius: 12,
+                          background: isSelected ? '#52d9e6' : 'var(--ms-fill)',
+                          color: isSelected ? '#04242a' : '#eaf0f6'
+                        }}
+                        className="min-h-11 px-2.5 py-2 text-center font-medium transition-colors"
+                      >
+                        <span className="text-[13.5px] font-semibold block">{loc.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] text-[#97a5b9] mb-1">Nota (facoltativa)</label>
+                <input
+                  type="text"
+                  placeholder="Es. nel bagaglio a mano, da comprare…"
+                  value={newNotes}
+                  maxLength={PACKING_LIMITS.notes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                  className="w-full min-h-11 px-3.5 text-[#eaf0f6] placeholder:text-[#97a5b9] focus:outline-none focus:ring-1 focus:ring-[#52d9e6]"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none min-h-10">
+                <input
+                  type="checkbox"
+                  checked={newIsEssential}
+                  onChange={(e) => setNewIsEssential(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#52d9e6]"
+                />
+                <span className="text-[13.5px] text-[#eaf0f6]">Segna come essenziale</span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[rgba(234,240,246,0.11)]">
+                <button
+                  type="button"
+                  onClick={() => setIsAddCustomOpen(false)}
+                  style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+                  className="min-h-11 px-4 text-[#eaf0f6] font-semibold"
+                >
+                  Annulla
+                </button>
+                <button
+                  type="submit"
+                  style={{ borderRadius: 12 }}
+                  className="min-h-11 px-4 bg-[#52d9e6] text-[#04242a] font-semibold"
+                >
+                  Aggiungi
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (!isDesktop) {
+    const activeFilterCount = (selectedCategory !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0);
+    return (
+      <div {...swipeProps} data-testid="mobile-valigia">
+        <div className="ms-seg" role="tablist" aria-label="Valigie">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'my_list'}
+            onClick={() => setActiveSubTab('my_list')}
+          >
+            La mia · {totalItems}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'common_items'}
+            onClick={() => setActiveSubTab('common_items')}
+            data-testid="packing-tab-common"
+          >
+            In comune · {commonUnassigned > 0 ? commonUnassigned : commonItems.length}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'shared_lists'}
+            onClick={() => setActiveSubTab('shared_lists')}
+          >
+            Condivise · {sharedLists.length}
+          </button>
+        </div>
+
+        {activeSubTab === 'my_list' && (
+          <div key={animKey} className={`pt-4 space-y-3 ${animClass}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[14.5px] text-[#97a5b9] tabular-nums" data-testid="packing-summary">
+                  <strong className="text-[#eaf0f6] font-semibold">{packedCount}/{totalItems}</strong> pronti
+                  {essentialCount > 0 && (
+                    <>
+                      <span> · </span>
+                      <span className="text-[#fbbf24] font-medium">{essentialPacked}/{essentialCount} essenziali</span>
+                    </>
+                  )}
+                </p>
+                <p className="text-[12.5px] text-[#97a5b9] mt-0.5">
+                  {syncStatus === 'local' ? 'Salvata sul telefono' : 'Sincronizzata'} ·{' '}
+                  {myList.sharedWith.length === 0 ? 'privata' : `condivisa con ${myList.sharedWith.length}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddCustomOpen(true)}
+                style={{ borderRadius: 12 }}
+                className="min-h-11 px-4 bg-[#52d9e6] text-[#04242a] text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Plus className="w-4 h-4" strokeWidth={2.4} /> Oggetto
+              </button>
+            </div>
+
+            <div style={{ height: 3, background: 'var(--ms-line)', borderRadius: 2 }}>
+              <div
+                style={{
+                  width: `${percentPacked}%`,
+                  height: '100%',
+                  background: 'var(--ms-accent)',
+                  borderRadius: 2,
+                  transition: 'width .25s ease'
+                }}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(true)}
+                style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                className="flex-1 min-h-10 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+              >
+                <Users className="w-3.5 h-3.5 text-[#52d9e6]" />
+                <span>Condividi{myList.sharedWith.length > 0 ? ` (${myList.sharedWith.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsIntegrationsModalOpen(true)}
+                style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                className="flex-1 min-h-10 px-3 text-[13.5px] font-medium text-[#eaf0f6] inline-flex items-center justify-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#52d9e6]" />
+                <span>Calendario e app</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1" role="group" aria-label="Filtra per bagaglio">
+              <button
+                type="button"
+                onClick={() => setSelectedLocation('all')}
+                aria-pressed={selectedLocation === 'all'}
+                style={{
+                  borderRadius: 10,
+                  background: selectedLocation === 'all' ? '#52d9e6' : 'var(--ms-fill)',
+                  color: selectedLocation === 'all' ? '#04242a' : '#eaf0f6'
+                }}
+                className="min-h-9 px-3 text-[13px] font-medium shrink-0 whitespace-nowrap"
+              >
+                Tutti
+              </button>
+              {PACKING_LOCATIONS.map((loc) => {
+                const isSelected = selectedLocation === loc.id;
+                const totalInLoc = myList.items.filter((i) => (i.location || 'checked') === loc.id).length;
+                const packedInLoc = myList.items.filter((i) => (i.location || 'checked') === loc.id && i.packed).length;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => setSelectedLocation(isSelected ? 'all' : loc.id)}
+                    aria-pressed={isSelected}
+                    style={{
+                      borderRadius: 10,
+                      background: isSelected ? '#52d9e6' : 'var(--ms-fill)',
+                      color: isSelected ? '#04242a' : '#eaf0f6'
+                    }}
+                    className="min-h-9 px-3 text-[13px] font-medium shrink-0 whitespace-nowrap tabular-nums"
+                  >
+                    {loc.shortLabel} {packedInLoc}/{totalInLoc}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <label className="ms-find flex-1 min-w-0">
+                <Search className="w-4 h-4" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cerca in valigia…"
+                  aria-label="Cerca in valigia"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Pulisci ricerca"
+                    className="p-1 text-[#97a5b9] hover:text-[#eaf0f6]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </label>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                aria-expanded={mobileFiltersOpen}
+                style={{
+                  borderRadius: 10,
+                  background: activeFilterCount > 0 ? 'rgba(82, 217, 230, 0.16)' : 'var(--ms-fill)',
+                  color: activeFilterCount > 0 ? '#52d9e6' : '#eaf0f6'
+                }}
+                className="min-h-11 px-3 text-[13.5px] font-medium shrink-0 inline-flex items-center gap-1.5"
+              >
+                <Filter className="w-3.5 h-3.5" />
+                <span>Filtri{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              </button>
+            </div>
+
+            <div
+              className="grid transition-[grid-template-rows] duration-200 ease-out"
+              style={{ gridTemplateRows: mobileFiltersOpen ? '1fr' : '0fr' }}
+            >
+              <div className="overflow-hidden">
+                <div className="pt-2 pb-1 space-y-2.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                    {([
+                      ['all', 'Tutti'],
+                      ['unpacked', 'Da mettere'],
+                      ['packed', 'Già pronti']
+                    ] as const).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setStatusFilter(id)}
+                        style={{
+                          borderRadius: 9,
+                          background: statusFilter === id ? '#52d9e6' : 'var(--ms-fill)',
+                          color: statusFilter === id ? '#04242a' : '#eaf0f6'
+                        }}
+                        className="min-h-9 px-3 text-[12.5px] font-medium shrink-0 whitespace-nowrap"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory('all')}
+                      style={{
+                        borderRadius: 9,
+                        background: selectedCategory === 'all' ? '#52d9e6' : 'var(--ms-fill)',
+                        color: selectedCategory === 'all' ? '#04242a' : '#eaf0f6'
+                      }}
+                      className="min-h-9 px-3 text-[12.5px] font-medium shrink-0 whitespace-nowrap"
+                    >
+                      Tutte le categorie
+                    </button>
+                    {PACKING_CATEGORIES.map((cat) => {
+                      const count = myList.items.filter((i) => i.category === cat.id).length;
+                      if (count === 0 && myList.items.length > 0) return null;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat.id)}
+                          style={{
+                            borderRadius: 9,
+                            background: selectedCategory === cat.id ? '#52d9e6' : 'var(--ms-fill)',
+                            color: selectedCategory === cat.id ? '#04242a' : '#eaf0f6'
+                          }}
+                          className="min-h-9 px-3 text-[12.5px] font-medium shrink-0 whitespace-nowrap tabular-nums"
+                        >
+                          {cat.label.split(' ')[0]} · {count}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {myList.items.length < 5 && (
+              <div
+                className="pl-3 py-1 flex items-center justify-between gap-3"
+                style={{ borderLeft: '2px solid #fbbf24' }}
+              >
+                <p className="text-[13.5px] text-[#97a5b9] leading-snug">
+                  Base pronta per Seul a marzo (clima, power bank, prese C/F).
+                </p>
+                <button
+                  type="button"
+                  onClick={handleAddEssentials}
+                  style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                  className="min-h-10 px-3 text-[13px] font-semibold text-[#fbbf24] shrink-0 whitespace-nowrap"
+                >
+                  Carica 20 essenziali
+                </button>
+              </div>
+            )}
+
+            {filteredMyItems.length === 0 ? (
+              <div className="border-t border-[rgba(234,240,246,0.11)] py-8 text-center space-y-2">
+                <p className="text-[15px] font-medium text-[#eaf0f6]">Nessun oggetto trovato</p>
+                <p className="text-[13.5px] text-[#97a5b9]">
+                  {searchQuery || selectedCategory !== 'all' || statusFilter !== 'all'
+                    ? 'Modifica la ricerca o i filtri.'
+                    : 'Aggiungi il primo oggetto o carica gli essenziali per Seul.'}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[rgba(234,240,246,0.11)] border-t border-[rgba(234,240,246,0.11)]">
+                {filteredMyItems.map((item) => {
+                  const locMeta = PACKING_LOCATIONS.find((l) => l.id === (item.location || 'checked'));
+                  return (
+                    <div key={item.id} className="py-3 flex items-start gap-3">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={item.packed}
+                        onClick={() => handleTogglePacked(item.id)}
+                        aria-label={`${item.title}: ${item.packed ? 'in valigia' : 'da mettere'}`}
+                        className="mt-0.5 flex h-11 w-9 shrink-0 items-start pt-0.5 justify-start"
+                      >
+                        <span
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: 7,
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: item.packed ? '#52d9e6' : 'transparent',
+                            border: item.packed ? '1.5px solid #52d9e6' : '1.5px solid rgba(234, 240, 246, 0.24)',
+                            color: item.packed ? '#04242a' : 'transparent'
+                          }}
+                        >
+                          <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
+                        </span>
+                      </button>
+
+                      <div className="min-w-0 flex-1" onClick={() => handleTogglePacked(item.id)}>
+                        <div className="flex flex-wrap items-baseline gap-1.5">
+                          <span className={`text-[15.5px] leading-snug ${item.packed ? 'line-through text-[#97a5b9]' : 'text-[#eaf0f6] font-medium'}`}>
+                            {item.title}
+                          </span>
+                          {item.quantity && item.quantity > 1 && (
+                            <span className="text-[13px] font-semibold text-[#52d9e6] tabular-nums">×{item.quantity}</span>
+                          )}
+                        </div>
+                        {item.isEssential && !item.packed && (
+                          <span className="block text-[12.5px] text-[#fbbf24] mt-0.5">essenziale</span>
+                        )}
+                        {item.notes && (
+                          <p className="text-[13px] text-[#97a5b9] leading-snug mt-0.5">{item.notes}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => cycleItemLocation(item)}
+                          title="Tocca per cambiare bagaglio"
+                          style={{ borderRadius: 8, background: 'var(--ms-fill)' }}
+                          className="min-h-9 px-2.5 text-[12.5px] font-medium text-[#eaf0f6] whitespace-nowrap"
+                        >
+                          {locMeta?.shortLabel || 'Stiva'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(item.id)}
+                          aria-label={`Rimuovi ${item.title}`}
+                          className="min-h-10 min-w-9 flex items-center justify-center text-[#97a5b9] hover:text-[#fca5a5]"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeSubTab === 'common_items' && (
+          <div key={animKey} className={`pt-2 ${animClass}`}>
+            <CommonPackingPanel />
+          </div>
+        )}
+
+        {activeSubTab === 'shared_lists' && (
+          <div key={animKey} className={`pt-4 space-y-4 ${animClass}`}>
+            {sharedError && (
+              <p role="alert" className="text-[13.5px] text-[#fca5a5] pl-3" style={{ borderLeft: '2px solid #f87171' }}>
+                Impossibile leggere le liste condivise. {sharedError}
+              </p>
+            )}
+            {sharedLists.length === 0 ? (
+              <div className="py-6 space-y-3">
+                <p className="text-[16px] font-medium text-[#eaf0f6]">Nessuna valigia condivisa con te</p>
+                <p className="text-[14px] text-[#97a5b9] leading-relaxed">
+                  Quando un compagno attiva la condivisione della propria valigia, la vedrai qui in sola lettura.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsShareModalOpen(true)}
+                  style={{ borderRadius: 12 }}
+                  className="min-h-11 px-4 bg-[#52d9e6] text-[#04242a] text-[14px] font-semibold"
+                >
+                  Condividi la tua lista
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+                  {sharedLists.map((sList) => {
+                    const isSelected = sList.ownerId === selectedSharedOwnerId;
+                    const sTotal = sList.items.length;
+                    const sPacked = sList.items.filter((i) => i.packed).length;
+                    return (
+                      <button
+                        key={sList.ownerId}
+                        type="button"
+                        onClick={() => setSelectedSharedOwnerId(sList.ownerId)}
+                        style={{
+                          borderRadius: 10,
+                          background: isSelected ? '#52d9e6' : 'var(--ms-fill)',
+                          color: isSelected ? '#04242a' : '#eaf0f6'
+                        }}
+                        className="min-h-10 px-3.5 text-[13.5px] font-medium shrink-0 whitespace-nowrap tabular-nums"
+                      >
+                        {ownerDisplayName(sList).split(/\s+/)[0]} · {sPacked}/{sTotal}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {currentSharedList && (
+                  <div className="divide-y divide-[rgba(234,240,246,0.11)] border-t border-[rgba(234,240,246,0.11)]">
+                    {currentSharedList.items.map((item) => {
+                      const inMyList = myList.items.some(
+                        (i) => i.title.toLowerCase().trim() === item.title.toLowerCase().trim()
+                      );
+                      return (
+                        <div key={item.id} className="py-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <span className="text-[15px] text-[#eaf0f6] font-medium">{item.title}</span>
+                            {item.notes && <p className="text-[13px] text-[#97a5b9] mt-0.5">{item.notes}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={inMyList}
+                            onClick={() => handleCopyFromShared(item, ownerDisplayName(currentSharedList))}
+                            style={{ borderRadius: 10, background: 'var(--ms-fill)' }}
+                            className={`min-h-9 px-3 text-[13px] font-medium shrink-0 ${inMyList ? 'text-[#97a5b9] opacity-60' : 'text-[#52d9e6]'}`}
+                          >
+                            {inMyList ? 'Già tua' : 'Copia'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {modals}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
 
       {/* Header Panoramica Valigia */}
       <div
@@ -790,7 +1508,7 @@ export const PackingListView: React.FC = () => {
       {/* VISTA 1: LA MIA VALIGIA PERSONALE                                        */}
       {/* ========================================================================= */}
       {activeSubTab === 'my_list' && (
-        <div className="space-y-4">
+        <div key={animKey} className={`space-y-4 ${animClass}`}>
           {/* Banner di suggerimento se la lista ha pochi oggetti */}
           {myList.items.length < 5 && (
             <div
@@ -1065,13 +1783,13 @@ export const PackingListView: React.FC = () => {
       {/* ========================================================================= */}
       {/* VISTA 1B: OGGETTI IN COMUNE DEL GRUPPO                                    */}
       {/* ========================================================================= */}
-      {activeSubTab === 'common_items' && <CommonPackingPanel />}
+      {activeSubTab === 'common_items' && <div key={animKey} className={animClass}><CommonPackingPanel /></div>}
 
       {/* ========================================================================= */}
       {/* VISTA 2: VALIGIE CONDIVISE DAGLI ALTRI PARTECIPANTI                       */}
       {/* ========================================================================= */}
       {activeSubTab === 'shared_lists' && (
-        <div className="space-y-5">
+        <div key={animKey} className={`space-y-5 ${animClass}`}>
           {sharedError && (
             <div role="alert" className="flex items-start gap-2 p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs">
               <Info className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
@@ -1252,352 +1970,7 @@ export const PackingListView: React.FC = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODALE 1: CONDIVISIONE LISTA CON GLI ALTRI PARTECIPANTI                    */}
-      {/* ========================================================================= */}
-      {isShareModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-purple-400" />
-                <h3 className="text-base font-bold text-white">Condividi la tua lista valigia</h3>
-              </div>
-              <button
-                onClick={() => setIsShareModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Per impostazione predefinita la tua valigia è <strong>privata</strong>. Seleziona qui sotto quali partecipanti
-              del viaggio possono vedere i tuoi oggetti in sola lettura per coordinarsi (ad esempio per phon, caricabatterie e adattatori):
-            </p>
-
-            {/* Elenco compagni di viaggio con switch toggle */}
-            <div className="space-y-2">
-              {group
-                .filter((m) => m.id !== currentUser.id)
-                .map((member) => {
-                  const isShared = myList.sharedWith.includes(member.id);
-                  return (
-                    <div
-                      key={member.id}
-                      className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-slate-800 text-white font-bold flex items-center justify-center text-xs overflow-hidden shrink-0">
-                          {member.avatarUrl ? (
-                            <img src={member.avatarUrl} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            member.firstName.slice(0, 1) + member.lastName.slice(0, 1)
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-white">
-                            {member.firstName} {member.lastName}
-                          </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            Posto {member.travelerId.slice(1)} ({member.travelerId === 't1' ? 'Pietro 8 notti' : '17 notti'})
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleToggleShareWith(member.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
-                          isShared
-                            ? 'bg-purple-600 text-white'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {isShared ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Condiviso</span>
-                          </>
-                        ) : (
-                          <span>Non condiviso</span>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-
-            {/* Azioni rapide di gruppo */}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
-              <button
-                onClick={handleShareWithAll}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold"
-              >
-                Condividi con tutti ({Math.max(0, group.length - 1)})
-              </button>
-              <button
-                onClick={handleMakePrivate}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
-              >
-                Rendi del tutto privata
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODALE 2: INTEGRAZIONI APP (IOS, ANDROID, KEEP, REMINDERS, .ICS)           */}
-      {/* ========================================================================= */}
-      {isIntegrationsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-5 h-5 text-teal-400" />
-                <h3 className="text-base font-bold text-white">Integrazioni con App iOS & Android</h3>
-              </div>
-              <button
-                onClick={() => setIsIntegrationsModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Puoi sincronizzare la tua lista oggetti con le tue app preferite su smartphone (iPhone / Android) o esportarla
-              in pochi clic:
-            </p>
-
-            <div className="grid grid-cols-1 gap-2.5">
-              {/* 1. Condivisione di sistema nativa (Web Share API) */}
-              <button
-                onClick={handleNativeShare}
-                className="p-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 text-left transition-all flex items-start gap-3 group"
-              >
-                <div className="p-2 rounded-lg bg-teal-500/10 text-teal-400 group-hover:scale-110 transition-transform">
-                  <Share2 className="w-5 h-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-white flex items-center gap-2">
-                    <span>Condividi con app del telefono (Share Sheet)</span>
-                    <span className="text-[9px] bg-teal-500/20 text-teal-300 px-1.5 py-0.2 rounded font-mono">
-                      iOS & Android
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Apre il menu di condivisione nativo del telefono: invia a Apple Note, Promemoria, WhatsApp, Telegram o Gmail.
-                  </p>
-                </div>
-              </button>
-
-              {/* 2. Google Keep */}
-              <button
-                onClick={handleOpenKeep}
-                className="p-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 text-left transition-all flex items-start gap-3 group"
-              >
-                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:scale-110 transition-transform">
-                  <ExternalLink className="w-5 h-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-white flex items-center gap-2">
-                    <span>Esporta su Google Keep</span>
-                    <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded font-mono">
-                      Android & Web
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Crea una nuova nota con caselle di controllo direttamente su Google Keep, sincronizzata sul tuo account Google.
-                  </p>
-                </div>
-              </button>
-
-              {/* 3. Sveglia / Promemoria Calendario .ICS (Apple Calendario & Google Calendar) */}
-              <button
-                onClick={handleDownloadIcs}
-                className="p-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 text-left transition-all flex items-start gap-3 group"
-              >
-                <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:scale-110 transition-transform">
-                  <Download className="w-5 h-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-white flex items-center gap-2">
-                    <span>Scarica Promemoria Sveglia (.ics)</span>
-                    <span className="text-[9px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.2 rounded font-mono">
-                      Apple & Google Cal
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Genera un evento al 28 Febbraio (giorno pre-partenza da Malpensa) con 2 allarmi sonori e l'elenco degli oggetti ancora da spuntare.
-                  </p>
-                </div>
-              </button>
-
-              {/* 4. Copia testo ordinato per WhatsApp / Note */}
-              <button
-                onClick={handleCopyText}
-                className="p-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 text-left transition-all flex items-start gap-3 group"
-              >
-                <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:scale-110 transition-transform">
-                  <Copy className="w-5 h-5" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-white flex items-center gap-2">
-                    <span>Copia testo formattato / Markdown</span>
-                    <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-mono">
-                      Tutti
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Copia l'elenco ordinato per categorie con caselle [ ] o [x], pronto da incollare in Notion, Obsidian, Note o WhatsApp.
-                  </p>
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODALE 3: AGGIUNGI OGGETTO PERSONALIZZATO                                  */}
-      {/* ========================================================================= */}
-      {isAddCustomOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Plus className="w-5 h-5 text-teal-400" />
-                <h3 className="text-base font-bold text-white">Nuovo oggetto da portare</h3>
-              </div>
-              <button
-                onClick={() => setIsAddCustomOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddCustomItem} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nome oggetto *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Es. Phon da viaggio, Auricolari wireless, ecc."
-                  value={newTitle}
-                  maxLength={PACKING_LIMITS.title}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Categoria</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as PackingCategory)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-500"
-                  >
-                    {PACKING_CATEGORIES.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Quantità</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="99"
-                    value={newQuantity}
-                    onChange={(e) => setNewQuantity(parseInt(e.target.value) || 1)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1.5">
-                  Locazione bagaglio *
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {PACKING_LOCATIONS.map((loc) => {
-                    const isSelected = newLocation === loc.id;
-                    return (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        onClick={() => setNewLocation(loc.id)}
-                        className={`p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 ${
-                          isSelected
-                            ? `${loc.bgColor} ${loc.borderColor} ring-1 ring-teal-500 font-bold`
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-base">{loc.iconEmoji}</span>
-                          <span className={`text-xs ${isSelected ? loc.badgeColor : 'text-slate-200'}`}>
-                            {loc.label}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-slate-400 line-clamp-1 leading-tight">
-                          {loc.shortLabel === 'Zaino' ? 'Sotto sedile / con te' : loc.shortLabel === 'A mano' ? 'In cabina' : 'Stiva 23 kg'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Nota o promemoria (opzionale)</label>
-                <input
-                  type="text"
-                  placeholder="Es. Nel bagaglio a mano, da comprare in aeroporto..."
-                  value={newNotes}
-                  maxLength={PACKING_LIMITS.notes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="isEssentialCheck"
-                  checked={newIsEssential}
-                  onChange={(e) => setNewIsEssential(e.target.checked)}
-                  className="w-4 h-4 rounded text-amber-500 focus:ring-0 bg-slate-950 border-slate-800 cursor-pointer"
-                />
-                <label htmlFor="isEssentialCheck" className="text-slate-300 cursor-pointer select-none">
-                  Segna come oggetto <strong>essenziale</strong> (stella ★)
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddCustomOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
-                >
-                  Annulla
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold"
-                >
-                  Aggiungi alla Valigia
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {modals}
     </div>
   );
 };

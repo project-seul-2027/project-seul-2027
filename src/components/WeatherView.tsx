@@ -44,11 +44,21 @@ import {
 import { useMediaQuery } from '../pwa';
 import { WeatherScene } from './WeatherScene';
 
+function skyColorOf(data: LiveWeatherData | null): string {
+  if (!data) return '#0a1119';
+  const theme = data.current.condition.theme;
+  if (data.current.isDay !== 1) {
+    if (theme === 'sunny') return SKY_COLOR.clearNight;
+    if (theme === 'partlyCloudy') return SKY_COLOR.partlyCloudyNight;
+  }
+  return SKY_COLOR[theme];
+}
+
 /** One persistent sky: its individual weather layers transition independently. */
 function WeatherBackdrop({ data }: { data: LiveWeatherData | null }) {
   return (
     <div aria-hidden="true" className="absolute inset-0 -z-20 pointer-events-none weather-sky"
-      style={{ backgroundColor: data ? SKY_COLOR[data.current.condition.theme] : '#0a1119' }}>
+      style={{ backgroundColor: skyColorOf(data) }}>
       {data && <WeatherScene code={data.current.weatherCode} isDay={data.current.isDay === 1}
         precipitationMm={data.current.precipitationMm} windKmH={data.current.windSpeedKmH} compact seamless />}
     </div>
@@ -217,7 +227,6 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
   const [mobileTab, setMobileTab] = useState<'hours' | 'days' | 'climate'>('hours');
   const [selectedHourIdx, setSelectedHourIdx] = useState<number>(0);
   const [isNoteOpen, setIsNoteOpen] = useState<boolean>(false);
-  const [isTipOpen, setIsTipOpen] = useState<boolean>(false);
 
   // Calcolo delle ore da visualizzare (tutte le 24 ore o filtrate a intervalli di 3 ore)
   const displayedHourly = useMemo(() => {
@@ -635,20 +644,16 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
         )}
 
         {/* Sotto-schede */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-900 border border-slate-800" role="tablist" aria-label="Sezioni meteo">
-          {tabs.map(({ id, label, icon: Icon }) => (
+        <div className="ms-seg" role="tablist" aria-label="Sezioni meteo">
+          {tabs.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               role="tab"
               aria-selected={mobileTab === id}
               onClick={() => setMobileTab(id)}
-              className={`h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                mobileTab === id ? 'bg-slate-800 text-cyan-300 shadow-sm' : 'text-slate-400'
-              }`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{label}</span>
+              {label}
             </button>
           ))}
         </div>
@@ -739,33 +744,33 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
 
             {/* Dettaglio dell'ora toccata */}
             {hour && hourCond && (
-              <div className="p-3 rounded-2xl border border-slate-800 bg-slate-900/70 flex items-center gap-3">
+              <div className="py-3 border-t border-[rgba(234,240,246,0.11)] flex items-center gap-3">
                 {renderWeatherIcon(hourCond.iconName, 'w-8 h-8')}
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-white truncate">
+                  <div className="text-[14.5px] font-medium text-[#eaf0f6] truncate">
                     {hourIdx === 0 ? 'Adesso' : hour.hourStr} · {hourCond.labelIt}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                  <div className="text-[13px] text-[#97a5b9] tabular-nums mt-0.5">
                     Pioggia {hour.precipitationProbability}% · Vento {hour.windSpeedKmH} km/h
                   </div>
                 </div>
-                <span className={`text-xl font-mono font-bold tabular-nums ${getTemperatureColorClass(hour.temperatureC)}`}>
+                <span className={`font-display text-[24px] font-medium tabular-nums ${getTemperatureColorClass(hour.temperatureC)}`}>
                   {formatTemp(hour.temperatureC)}
                 </span>
               </div>
             )}
 
             {next24.length > 0 && (
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <div className="text-slate-500">Escursione 24 h</div>
-                  <div className="font-mono font-bold text-white tabular-nums">
+              <div className="grid grid-cols-2 gap-4 py-3 border-t border-[rgba(234,240,246,0.11)]">
+                <div>
+                  <div className="text-[12.5px] text-[#97a5b9]">Escursione 24 h</div>
+                  <div className="font-display text-[17px] font-medium text-[#eaf0f6] tabular-nums mt-0.5">
                     {formatTemp(Math.min(...next24.map((h) => h.temperatureC)))} → {formatTemp(Math.max(...next24.map((h) => h.temperatureC)))}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-                  <div className="text-slate-500">Più probabile pioggia</div>
-                  <div className="font-mono font-bold text-white tabular-nums">
+                <div>
+                  <div className="text-[12.5px] text-[#97a5b9]">Più probabile pioggia</div>
+                  <div className="font-display text-[17px] font-medium text-[#eaf0f6] tabular-nums mt-0.5">
                     {rainPeak && rainPeak.precipitationProbability > 0
                       ? `${rainPeak.precipitationProbability}% alle ${rainPeak.hourStr}`
                       : 'Nessuna'}
@@ -774,26 +779,19 @@ export const WeatherView: React.FC<WeatherViewProps> = ({ onNavigateToItinerary 
               </div>
             )}
 
-            {/* Consiglio: due righe, si apre toccando */}
-            <button
-              type="button"
-              onClick={() => setIsTipOpen((v) => !v)}
-              aria-expanded={isTipOpen}
-              className="w-full text-left p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-start gap-2.5"
+            {/* Consiglio per oggi: sempre leggibile per intero, senza testo troncato */}
+            <div
+              className="pl-3 py-1 space-y-0.5"
+              style={{ borderLeft: '2px solid #52d9e6' }}
             >
-              <Shirt className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-white">Consiglio per oggi</div>
-                <p className={`text-[11px] text-slate-300 leading-relaxed ${isTipOpen ? '' : 'line-clamp-2'}`}>
-                  {weatherData?.isStale ? 'Ultimo meteo salvato · verifica prima di uscire' : current?.condition.activityTipIt ?? (error ? 'Consigli non disponibili al momento.' : 'Caricamento dei consigli meteo…')}
-                </p>
+              <div className="text-[13.5px] font-semibold text-[#eaf0f6] flex items-center gap-1.5">
+                <Shirt className="w-3.5 h-3.5 text-[#52d9e6] shrink-0" />
+                <span>Consiglio per oggi</span>
               </div>
-              {isTipOpen ? (
-                <ChevronUp className="w-4 h-4 text-cyan-400 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0" />
-              )}
-            </button>
+              <p className="text-[14px] text-[#c3cfdd] leading-relaxed">
+                {weatherData?.isStale ? 'Ultimo meteo salvato · verifica prima di uscire' : current?.condition.activityTipIt ?? (error ? 'Consigli non disponibili al momento.' : 'Caricamento dei consigli meteo…')}
+              </p>
+            </div>
           </div>
         )}
 

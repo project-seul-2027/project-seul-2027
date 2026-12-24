@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/weather_widget_root" android:padding="0dp" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/trip_widget_bg">
+<ImageView android:id="@+id/weather_sky_base" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no"/>
+<ViewFlipper android:id="@+id/weather_motion" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="false" android:inAnimation="@anim/widget_sky_in">
+<ImageView android:id="@+id/weather_sky_one" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no"/>
+</ViewFlipper>
+<ImageView android:id="@+id/weather_content" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"/>
+</FrameLayout>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronLeft, ExternalLink } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ExternalLink, ImageOff } from 'lucide-react';
 import { formatAccommodationEur, type AccommodationOption } from '../../data/tripData';
+import { ACCOMMODATION_COLORS as TONE } from './accommodationColors';
 import './mobile.css';
 
 const PHOTO: Record<string, string> = {
@@ -9,13 +10,6 @@ const PHOTO: Record<string, string> = {
   C: 'assets/alloggi/c.webp',
   D: 'assets/alloggi/d.webp'
 };
-const TONE: Record<string, string> = {
-  A: '#52d9e6',
-  B: '#a78bfa',
-  C: '#f472b6',
-  D: '#fbbf24'
-};
-
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52d9e6]';
 const HEADING_FONT: React.CSSProperties = { fontFamily: "'Outfit', system-ui, sans-serif" };
 const eur = formatAccommodationEur;
@@ -28,7 +22,7 @@ interface Props {
   priceEditor: React.ReactNode;
   onBack: () => void;
   onVote: () => void;
-  onMap: () => void;
+  onMap?: () => void;
 }
 
 export const MobileAlloggioDetail: React.FC<Props> = ({
@@ -41,6 +35,13 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
   onVote,
   onMap
 }) => {
+  const hasReview = !acc.imported || acc.pro.length > 0 || acc.contro.length > 0;
+  const [failedPhoto, setFailedPhoto] = useState('');
+  const photo = acc.coverUrl || PHOTO[acc.code];
+  const showPhoto = !!photo && failedPhoto !== photo;
+  const fullCover = showPhoto || !!acc.areaMapUrl || !!acc.mapLocationId;
+  const coverHeight = `calc(${fullCover ? 360 : 195}px + env(safe-area-inset-top))`;
+  const hasMapAction = !!(onMap || acc.areaMapUrl);
   const [transitOpen, setTransitOpen] = useState(false);
 
   useEffect(() => {
@@ -52,13 +53,21 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
       {/* Foto dal primo pixel dello schermo con sfumatura verso #0a1119 */}
       <section
         className="relative isolate overflow-hidden -mx-5 -mt-5"
-        style={{ minHeight: 'calc(360px + env(safe-area-inset-top))' }}
+        style={{ minHeight: coverHeight }}
       >
-        <img
-          src={PHOTO[acc.code]}
+        {showPhoto && <img
+          src={photo}
+          onError={() => setFailedPhoto(photo)}
+          referrerPolicy="no-referrer"
           alt={`Foto dell'alloggio ${acc.code}, ${acc.district}`}
           className="alloggi-detail-hero absolute inset-0 -z-20 h-full w-full object-cover"
-        />
+        />}
+        {fullCover && !showPhoto && (
+          <div className="absolute inset-0 -z-20 grid place-content-center justify-items-center gap-2 bg-[#152231] text-sm text-[#aebfd0]">
+            <ImageOff size={22} aria-hidden />
+            <span>Foto non disponibile</span>
+          </div>
+        )}
         <div
           aria-hidden="true"
           className="absolute inset-0 -z-10"
@@ -70,7 +79,7 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
         <div
           className="relative flex flex-col justify-between"
           style={{
-            minHeight: 'calc(360px + env(safe-area-inset-top))',
+            minHeight: coverHeight,
             padding: 'calc(80px + env(safe-area-inset-top)) 20px 16px'
           }}
         >
@@ -103,7 +112,7 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
               </h2>
             </div>
             <p className="mt-1.5 text-[14px] text-[#c3cfdd]">
-              {acc.highlightBadge.replace(/\s*\(.*\)$/, '')} · {acc.adTitle.replace(/'/g, '')}
+              {!hasReview ? acc.adTitle.replace(/^\[[^\]]+\]\s*/, '') : `${acc.highlightBadge.replace(/\s*\(.*\)$/, '')} · ${acc.adTitle.replace(/'/g, '')}`}
             </p>
           </div>
         </div>
@@ -146,7 +155,7 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
             borderRadius: 12,
             background: mine ? '#52d9e6' : 'var(--ms-fill)'
           }}
-          className={`alloggi-tap${mine ? ' alloggi-vote-pop' : ''} min-h-12 px-4 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${FOCUS_RING} ${
+          className={`alloggi-tap${mine ? ' alloggi-vote-pop' : ''} ${hasMapAction ? '' : 'col-span-2'} min-h-12 px-4 text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${FOCUS_RING} ${
             mine ? 'text-[#04242a]' : 'text-[#eaf0f6]'
           }`}
           data-testid="alloggio-vote"
@@ -155,7 +164,7 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
           {mine ? `Votato ${acc.code}` : `Vota ${acc.code}`}
         </button>
 
-        <button
+        {onMap && <button
           type="button"
           onClick={onMap}
           style={{
@@ -167,8 +176,19 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
           }`}
           data-testid="alloggio-map"
         >
-          Vedi sulla mappa
-        </button>
+          {acc.mapLocationId ? 'Vedi zona sulla mappa' : 'Vedi sulla mappa'}
+        </button>}
+
+        {!onMap && acc.areaMapUrl && (
+          <a
+            href={acc.areaMapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`alloggi-tap flex min-h-12 items-center justify-center rounded-[12px] bg-[var(--ms-fill)] px-4 text-center text-[15px] font-semibold text-[#eaf0f6] ${FOCUS_RING}`}
+          >
+            Vedi zona sulla mappa
+          </a>
+        )}
 
         <a
           href={acc.enkoUrl}
@@ -178,7 +198,7 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
           className={`alloggi-tap col-span-2 min-h-12 px-4 text-[14.5px] font-semibold text-[#eaf0f6] flex items-center justify-center gap-2 ${FOCUS_RING}`}
           data-testid="alloggio-enko"
         >
-          Apri annuncio su Enko Stay <ExternalLink className="w-4 h-4 text-[#52d9e6]" aria-hidden="true" />
+          Apri annuncio <ExternalLink className="w-4 h-4 text-[#52d9e6]" aria-hidden="true" />
         </a>
       </div>
 
@@ -198,6 +218,15 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
         </p>
       )}
 
+      {!hasReview ? (
+        <details className="mt-6 border-y border-white/10">
+          <summary className="min-h-12 cursor-pointer py-3 font-semibold">Descrizione dell’annuncio</summary>
+          <p className="whitespace-pre-line break-words pb-4 text-sm leading-relaxed text-[#c3cfdd]">
+            {acc.typeDescription}
+          </p>
+        </details>
+      ) : (
+        <>
       {/* Scheda rapida in 3 righe */}
       <section className="mt-6 border-t border-[rgba(234,240,246,0.11)] divide-y divide-[rgba(234,240,246,0.11)]">
         <div className="py-3.5 grid grid-cols-[88px_1fr] gap-3 text-[14.5px]">
@@ -286,12 +315,14 @@ export const MobileAlloggioDetail: React.FC<Props> = ({
                 <p>{acc.nearbyAttractions}</p>
               </div>
               <p className="text-[12.5px] text-[#97a5b9] tabular-nums pt-1">
-                Canone mensile sull’annuncio: {acc.monthlyKrw.toLocaleString('it-IT')} ₩
+                {acc.imported ? 'Prezzo del soggiorno verificabile nell’annuncio' : `Canone mensile sull’annuncio: ${acc.monthlyKrw.toLocaleString('it-IT')} ₩`}
               </p>
             </div>
           </div>
         </div>
       </section>
+        </>
+      )}
       </div>
     </div>
   );

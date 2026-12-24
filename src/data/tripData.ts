@@ -31,7 +31,11 @@ export interface ItineraryDay {
 
 export interface AccommodationOption {
   id: string;
-  code: 'A' | 'B' | 'C' | 'D';
+  code: string;
+  imported?: boolean;
+  coverUrl?: string;
+  mapLocationId?: string;
+  areaMapUrl?: string;
   name: string;
   adTitle: string;
   district: string;
@@ -75,7 +79,7 @@ export interface MapLocation {
   description: string;
   tips?: string;
   mustTry?: string;
-  accommodationCode?: 'A' | 'B' | 'C' | 'D';
+  accommodationCode?: 'A' | 'B' | 'C' | 'D' | 'E';
 }
 
 export interface FlightLeg {
@@ -375,6 +379,22 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Opzione Enko Stay D: 641 € totali per 17 notti (75 € per chi parte il 10, 189 € per chi resta fino al 19). Il più comodo per dormire: 2 camere, 3 letti queen size, cucina e soggiorno. Metro a 1 min.',
     tips: 'Massimo comfort letti; più lontano da Hongdae.',
     accommodationCode: 'D'
+  },
+
+  {
+    id: 'acc_e_itaewon',
+    name: '0.5 Stay · zona Noksapyeong',
+    italianName: 'Alloggio E: 0.5 Stay · zona Noksapyeong',
+    koreanName: '녹사평역',
+    district: 'Itaewon / Noksapyeong',
+    city: 'Seul',
+    category: 'alloggio',
+    lat: 37.53472,
+    lng: 126.98667,
+    dayNumbers: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+    description: 'Punto di riferimento: stazione di Noksapyeong (linea 6). L’indirizzo esatto di 0.5 Stay va confermato con l’host.',
+    tips: 'Usa questo punto per orientarti nella zona, non per raggiungere l’ingresso dell’alloggio.',
+    accommodationCode: 'E'
   },
 
   // Hongdae & Ovest
@@ -998,6 +1018,114 @@ export const FLIGHTS_SCHEDULE: FlightLeg[] = [
     ]
   }
 ];
+
+export interface March1TrainTransfer {
+  id: 'rob' | 'nick' | 'alex';
+  person: string;
+  trainCode: string;
+  trainType: string;
+  from: string;
+  to: string;
+  departureTime: string;
+  arrivalTime: string;
+  duration: string;
+  trainEur: number;
+  busEur: number;
+  note?: string;
+}
+
+export interface March1BusOption {
+  id: string;
+  departureTime: string;
+  arrivalTime: string;
+  duration: string;
+  priceEur: number;
+  promoPriceEur?: number;
+  promoSeatsNote?: string;
+  recommended?: boolean;
+  note: string;
+}
+
+/** Trasferimenti del 1 marzo 2027 (solo andata) verso Milano Centrale e Malpensa T1. */
+export const MARCH_1_TRANSFERS = {
+  dateLabel: '1 marzo 2027',
+  scopeLabel: 'Solo andata',
+  meetupNote: 'Ritrovo al Terminal 1 di Malpensa entro le 10:00 davanti ai banchi Air China.',
+  trains: [
+    {
+      id: 'nick',
+      person: 'Niccolò',
+      trainCode: 'RE 25201',
+      trainType: 'Regionale Trenord · 2ª classe',
+      from: 'Como S.Giovanni',
+      to: 'Milano Centrale',
+      departureTime: '07:03',
+      arrivalTime: '07:51',
+      duration: '48 min',
+      trainEur: 5.4,
+      busEur: 10,
+      note: 'Diretto a Milano Centrale · stesso treno di Roberto (sale a Seregno alle 07:27).'
+    },
+    {
+      id: 'rob',
+      person: 'Roberto',
+      trainCode: 'RE 25201',
+      trainType: 'Regionale Trenord',
+      from: 'Seregno',
+      to: 'Milano Centrale',
+      departureTime: '07:27',
+      arrivalTime: '07:51',
+      duration: '24 min',
+      trainEur: 3.5,
+      busEur: 10,
+      note: 'Diretto a Milano Centrale · stesso treno di Niccolò (parte da Como alle 07:03).'
+    },
+    {
+      id: 'alex',
+      person: 'Alex',
+      trainCode: 'FR 9700',
+      trainType: 'Frecciarossa',
+      from: 'Padova',
+      to: 'Milano Centrale',
+      departureTime: '06:07',
+      arrivalTime: '08:11',
+      duration: '2h 04 min',
+      trainEur: 20,
+      busEur: 10,
+      note: 'Arriva a Milano Centrale 20 minuti dopo Rob e Nick.'
+    }
+  ] as March1TrainTransfer[],
+  busRouteLabel: 'Milano Centrale → Malpensa T1',
+  busOptions: [
+    {
+      id: 'bus_0800',
+      departureTime: '08:00',
+      arrivalTime: '08:50',
+      duration: '50 min',
+      priceEur: 10,
+      note: 'Troppo presto per Alex (arriva alle 08:11).'
+    },
+    {
+      id: 'bus_0830',
+      departureTime: '08:30',
+      arrivalTime: '09:20',
+      duration: '50 min',
+      priceEur: 10,
+      recommended: true,
+      note: 'Corsa ideale per salire tutti e 3 insieme dopo l’arrivo di Alex (08:11) e arrivare al T1 con margine.'
+    },
+    {
+      id: 'bus_0900',
+      departureTime: '09:00',
+      arrivalTime: '09:50',
+      duration: '50 min',
+      priceEur: 10,
+      promoPriceEur: 4,
+      promoSeatsNote: 'Tariffa promo da 4,00 € (posti limitati)',
+      note: 'Ultima corsa utile prima del ritrovo delle 10:00.'
+    }
+  ] as March1BusOption[]
+};
 
 export const BEIJING_TRANSIT_BUDGET = [
   { item: 'Airport Express A/R (PEK - Dongzhimen)', cny: '50 CNY', eur: '6,70 €', notes: '25 CNY a tratta, 20-25 min' },

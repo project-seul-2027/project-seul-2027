@@ -40,7 +40,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k.startsWith('seul2027-') && !KEEP.includes(k)).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k.startsWith('seul2027-') && !k.startsWith(OFFLINE_CACHE + '-') && !k.startsWith(MAP_CACHE + '-') && !KEEP.includes(k)).map((k) => caches.delete(k)));
       await self.clients.claim();
     })()
   );
@@ -49,7 +49,10 @@ self.addEventListener('activate', (event) => {
 async function offlineMatch(request) {
   try {
     const cache = await caches.open(OFFLINE_CACHE);
-    return await cache.match(request);
+    const marker = await cache.match(new URL('__active_pack__', self.registration.scope).href);
+    if (!marker) return await cache.match(request);
+    const { name } = await marker.json();
+    return await caches.match(request, { cacheName: name });
   } catch {
     return undefined;
   }
@@ -59,7 +62,9 @@ async function offlineMatch(request) {
 async function mapAsset(request) {
   try {
     const cache = await caches.open(MAP_CACHE);
-    const hit = await cache.match(request.url, { ignoreVary: true });
+    const marker = await cache.match(new URL('offline-map/style-dark.json?active', self.registration.scope).href);
+    const active = marker ? await caches.open(await marker.text()) : cache;
+    const hit = await active.match(request.url, { ignoreVary: true });
     if (hit) return hit;
   } catch {
     /* cache non disponibile */

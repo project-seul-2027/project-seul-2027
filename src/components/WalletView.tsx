@@ -108,13 +108,73 @@ function flightCountdown(item: WalletItem, now: number): string | null {
   return `Parte tra ${formatCountdown(ms)}`;
 }
 
-const PassCard: React.FC<{ item: WalletItem; now: number; onOpen: () => void }> = ({ item, now, onOpen }) => {
+const KIND_ACCENT: Record<WalletKind, string> = {
+  flight: '#52d9e6',
+  train: '#a78bfa',
+  pass: '#fbbf24',
+  other: '#97a5b9'
+};
+
+const PassCard: React.FC<{ item: WalletItem; now: number; onOpen: () => void; mobile?: boolean }> = ({ item, now, onOpen, mobile }) => {
   const info = KINDS[item.kind];
   const Icon = KIND_ICON[item.kind];
   const validity = validityLabel(item, now);
   const countdown = item.kind === 'flight' || item.kind === 'train' ? flightCountdown(item, now) : null;
   const badge = countdown ?? validity?.text;
   const tone = countdown ? 'ok' : validity?.tone ?? 'ok';
+
+  if (mobile) {
+    const accent = KIND_ACCENT[item.kind];
+    const badgeColor =
+      tone === 'expired' ? '#fca5a5' : tone === 'soon' ? '#fbbf24' : '#52d9e6';
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        style={{ borderRadius: 0 }}
+        className="w-full text-left py-4 flex items-start gap-3 transition-opacity active:opacity-80"
+        data-testid="wallet-card"
+        data-kind={item.kind}
+      >
+        <span
+          className="mt-1 w-9 h-9 flex items-center justify-center shrink-0"
+          style={{ borderRadius: 10, background: 'var(--ms-fill)', color: accent }}
+        >
+          <Icon className="w-4 h-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="text-[12.5px] font-medium" style={{ color: accent }}>
+              {kindLabel(item)}
+            </span>
+            {item.pinned && <Pin className="w-3.5 h-3.5 text-[#52d9e6] shrink-0 fill-current" aria-label="Fissata" />}
+            {badge && (
+              <span className="text-[12px] font-medium ml-auto shrink-0 tabular-nums" style={{ color: badgeColor }}>
+                {badge}
+              </span>
+            )}
+          </div>
+          <h3 className="font-display text-[18px] font-medium text-[#eaf0f6] leading-snug truncate mt-0.5">
+            {item.title}
+          </h3>
+          {item.subtitle && <p className="text-[13.5px] text-[#97a5b9] truncate mt-0.5">{item.subtitle}</p>}
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <p className="text-[13.5px] font-semibold text-[#eaf0f6] tabular-nums truncate">
+              {cardHeadline(item)}
+            </p>
+            {(item.files.length > 0 || item.qrText || item.qrFileId) && (
+              <span className="text-[12.5px] text-[#97a5b9] inline-flex items-center gap-1 shrink-0">
+                {item.qrText ? <QrCode className="w-3.5 h-3.5 text-[#52d9e6]" /> : <Maximize2 className="w-3.5 h-3.5 text-[#52d9e6]" />}
+                <span>{item.qrText ? 'QR' : `${item.files.length} file`}</span>
+              </span>
+            )}
+          </div>
+        </div>
+        <ChevronRight className="w-4 h-4 text-[#97a5b9] shrink-0 mt-2.5" />
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -668,6 +728,190 @@ export const WalletView: React.FC = () => {
 
   const missingLegs = FLIGHT_LEGS.filter((l) => !items?.some((i) => i.legId === l.id));
 
+  const sheets = (
+    <>
+      {sheet?.type === 'picker' && (
+        <AddPicker
+          onClose={() => setSheet(null)}
+          onPick={(kind, p) => setSheet({ type: 'form', kind, presetId: p?.id })}
+        />
+      )}
+      {sheet?.type === 'form' && (
+        <WalletForm
+          ownerId={ownerId}
+          kind={sheet.kind}
+          presetId={sheet.kind === 'flight' ? undefined : sheet.presetId}
+          initial={sheet.item}
+          draft={sheet.draft}
+          initialLegId={sheet.kind === 'flight' && !sheet.item ? sheet.presetId : undefined}
+          onClose={() => setSheet(sheet.item ? { type: 'detail', id: sheet.item.id } : null)}
+          onSaved={(it) => setSheet({ type: 'detail', id: it.id })}
+        />
+      )}
+      {detail && (
+        <WalletDetail
+          item={detail}
+          now={now}
+          onClose={() => setSheet(null)}
+          onEdit={() => setSheet({ type: 'form', kind: detail.kind, item: detail })}
+          onDeleted={() => setSheet(null)}
+          onTogglePin={() => togglePin(detail)}
+        />
+      )}
+      {sheet?.type === 'settings' && <WalletSettings ownerId={ownerId} count={items?.length ?? 0} onChanged={refresh} onClose={() => setSheet(null)} />}
+    </>
+  );
+
+  if (!isDesktop) {
+    const emptyPresets = [
+      { k: 'flight' as const, l: 'Biglietto aereo', sub: 'Carta d’imbarco, e-ticket, PNR' },
+      { k: 'train' as const, l: 'Biglietto treno', p: 'trenitalia', sub: 'Trenitalia, Italo o AREX' },
+      { k: 'pass' as const, l: 'eSIM dati', p: 'esim', sub: 'Codice QR di attivazione' },
+      { k: 'pass' as const, l: 'Prenotazione alloggio', p: 'hotel', sub: 'Voucher e codice ingresso' },
+      { k: 'other' as const, l: 'Assicurazione', p: 'insurance', sub: 'Polizza e numero emergenze' }
+    ];
+
+    return (
+      <div data-testid="wallet-view">
+        <div className="flex items-center justify-between gap-2.5 pb-3">
+          <p className="text-[13.5px] text-[#97a5b9] leading-snug min-w-0">
+            Salvati su questo telefono, anche offline
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSheet({ type: 'settings' })}
+              style={{ borderRadius: 12, background: 'var(--ms-fill)' }}
+              className="min-h-11 min-w-11 text-[#eaf0f6] flex items-center justify-center"
+              aria-label="Sicurezza, copia e accesso rapido"
+              data-testid="wallet-settings-btn"
+            >
+              {hasPin() ? <Lock className="w-4 h-4 text-[#52d9e6]" /> : <LockOpen className="w-4 h-4 text-[#97a5b9]" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSheet({ type: 'picker' })}
+              style={{ borderRadius: 12 }}
+              className="min-h-11 px-4 bg-[#52d9e6] text-[#04242a] text-[14px] font-semibold inline-flex items-center gap-1.5"
+              data-testid="wallet-add"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.4} /> Aggiungi
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <p className="mb-3 text-[13.5px] text-[#fca5a5] pl-3 py-0.5" style={{ borderLeft: '2px solid #f87171' }} role="alert">
+            {error}
+          </p>
+        )}
+
+        {items && items.length > 0 && (
+          <div className="ms-seg" role="tablist" aria-label="Filtra le schede">
+            {FILTERS.filter((f) => f.id === 'all' || counts[f.id]).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === f.id}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label} · {counts[f.id] ?? 0}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {items && items.length === 0 && (
+          <div className="pt-2" data-testid="wallet-empty">
+            <div className="pb-3">
+              <h3 className="ms-h2">Nessun documento salvato</h3>
+              <p className="text-[14px] text-[#97a5b9] mt-1 leading-snug">
+                Scegli cosa aggiungere per averlo pronto in aereo o in metro senza rete.
+              </p>
+            </div>
+            <div>
+              {emptyPresets.map((s) => (
+                <button
+                  key={s.l}
+                  type="button"
+                  onClick={() => setSheet({ type: 'form', kind: s.k, presetId: s.p })}
+                  className="ms-li"
+                >
+                  <div>
+                    <strong className="block font-medium text-[16px] text-[#eaf0f6]">{s.l}</strong>
+                    <small className="block text-[13px] text-[#97a5b9] font-normal">{s.sub}</small>
+                  </div>
+                  <span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {sorted.length > 0 && (
+          <div className="divide-y divide-[rgba(234,240,246,0.11)] border-t border-[rgba(234,240,246,0.11)] mt-1" data-testid="wallet-list">
+            {sorted.map((item) => (
+              <PassCard
+                key={item.id}
+                item={item}
+                now={now}
+                mobile
+                onOpen={() => setSheet({ type: 'detail', id: item.id })}
+              />
+            ))}
+          </div>
+        )}
+
+        {items && items.length > 0 && missingLegs.length > 0 && (filter === 'all' || filter === 'flight') && (
+          <section className="ms-sec mt-5">
+            <h3 className="ms-h2 mb-2">Voli senza biglietto</h3>
+            <div>
+              {missingLegs.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setSheet({ type: 'form', kind: 'flight', item: undefined, presetId: l.id })}
+                  className="ms-li"
+                >
+                  <span className="text-[15.5px] text-[#eaf0f6] font-normal">
+                    {l.departureAirportCode} → {l.arrivalAirportCode}{' '}
+                    <small className="text-[13.5px] text-[#97a5b9] ml-1">{l.departureDate.replace(/ 2027$/, '')}</small>
+                  </span>
+                  <span className="text-[#52d9e6] font-medium text-[14px]">Aggiungi</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="ms-sec mt-5">
+          <button
+            type="button"
+            onClick={() => setShowInfo((v) => !v)}
+            className="w-full min-h-11 flex items-center justify-between gap-2 text-left"
+            aria-expanded={showInfo}
+            data-testid="wallet-info-toggle"
+          >
+            <span className="text-[15px] font-medium text-[#eaf0f6]">Come funziona e privacy</span>
+            <ChevronRight className={`w-4 h-4 text-[#97a5b9] transition-transform duration-200 ${showInfo ? 'rotate-90' : ''}`} />
+          </button>
+          {showInfo && (
+            <div className="pt-2 pb-1 space-y-2 text-[13.5px] text-[#97a5b9] leading-relaxed" data-testid="wallet-info">
+              <p><strong className="text-[#eaf0f6]">Offline e schermo acceso:</strong> foto, PDF e QR restano sul telefono e si aprono su fondo bianco ad alta luminosità.</p>
+              <p><strong className="text-[#eaf0f6]">Niente carte di pagamento:</strong> per pagare usa Apple Wallet o Google Wallet.</p>
+              <p><strong className="text-[#eaf0f6]">Solo su questo dispositivo:</strong> i file non vengono caricati sul cloud. Puoi esportare una copia dal tasto lucchetto.</p>
+            </div>
+          )}
+        </section>
+
+        {sheets}
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto lg:max-w-none lg:mx-0" data-testid="wallet-view">
       <div className="flex items-center gap-3 mb-4">
@@ -744,35 +988,7 @@ export const WalletView: React.FC = () => {
         )}
       </div>
 
-      {sheet?.type === 'picker' && (
-        <AddPicker
-          onClose={() => setSheet(null)}
-          onPick={(kind, p) => setSheet({ type: 'form', kind, presetId: p?.id })}
-        />
-      )}
-      {sheet?.type === 'form' && (
-        <WalletForm
-          ownerId={ownerId}
-          kind={sheet.kind}
-          presetId={sheet.kind === 'flight' ? undefined : sheet.presetId}
-          initial={sheet.item}
-          draft={sheet.draft}
-          initialLegId={sheet.kind === 'flight' && !sheet.item ? sheet.presetId : undefined}
-          onClose={() => setSheet(sheet.item ? { type: 'detail', id: sheet.item.id } : null)}
-          onSaved={(it) => setSheet({ type: 'detail', id: it.id })}
-        />
-      )}
-      {detail && (
-        <WalletDetail
-          item={detail}
-          now={now}
-          onClose={() => setSheet(null)}
-          onEdit={() => setSheet({ type: 'form', kind: detail.kind, item: detail })}
-          onDeleted={() => setSheet(null)}
-          onTogglePin={() => togglePin(detail)}
-        />
-      )}
-      {sheet?.type === 'settings' && <WalletSettings ownerId={ownerId} count={items?.length ?? 0} onChanged={refresh} onClose={() => setSheet(null)} />}
+      {sheets}
     </div>
   );
 };
