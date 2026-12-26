@@ -4,8 +4,8 @@
  */
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { PERCENTILE_LEVELS } from '../src/shared/flightStats';
-import { TRACKED_TRAINS, type TrainOp, type TrainStatsDoc } from '../src/shared/trainStats';
+import { PERCENTILE_LEVELS } from '../src/shared/flightStats.ts';
+import { TRACKED_TRAINS, type TrainOp, type TrainStatsDoc } from '../src/shared/trainStats.ts';
 
 const VT_BASE = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno';
 const KEEP_DAYS = 45;

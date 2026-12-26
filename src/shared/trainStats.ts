@@ -1,4 +1,4 @@
-import { PERCENTILE_LEVELS } from './flightStats';
+import { PERCENTILE_LEVELS } from './flightStats.ts';
 
 export interface TrackedTrain {
   id: 'RE25201' | 'FR9700';
