@@ -4,6 +4,8 @@ import {
   SEED_TRAIN_STATS,
   TRACKED_TRAINS,
   TRAIN_RELIABILITY_LABEL,
+  calculateTrainStats,
+  confirmedRegionalRuns,
   summarizeTrainStats,
   type TrackedTrain,
   type TrainProbBucket,
@@ -117,6 +119,7 @@ const BUCKET_COLOR: Record<TrainProbBucket['tone'], string> = {
   warn: '#fbbf24',
   bad: '#fda4af'
 };
+const meanFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 });
 
 /** Barra grafica impilata delle fasce di probabilità di arrivo (es. 18% | 51% | 24% | 7%). */
 const ProbDistributionBar: React.FC<{ buckets: TrainProbBucket[]; phone: boolean }> = ({ buckets, phone }) => (
@@ -184,7 +187,14 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
         {TRACKED_TRAINS.map((train) => {
           const remote = stats[train.id];
           const seed = SEED_TRAIN_STATS[train.id];
-          const doc = remote && remote.n >= seed.n ? remote : seed;
+          const isRegional = train.id === 'RE25201';
+          const regionalOps = isRegional && remote ? confirmedRegionalRuns(remote.ops ?? []) : [];
+          const regionalStats = remote && regionalOps.length
+            ? remote.buckets && regionalOps.length === remote.ops?.length
+              ? remote
+              : { ...remote, ...calculateTrainStats(regionalOps) }
+            : null;
+          const doc = isRegional ? regionalStats ?? seed : remote && remote.n >= seed.n ? remote : seed;
           const s = summarizeTrainStats(doc);
           const isOpen = openId === train.id;
           const level: TrainReliabilityLevel = s ? s.level : train.marginTo0830Min >= 30 ? 'stable' : 'variable';
@@ -238,7 +248,9 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
                     </span>
                     <span className={phone ? 'ms-rel-cap' : 'block text-xs text-slate-400 mt-0.5'}>
                       {s
-                        ? `${early(s.median) ? 'anticipo' : 'ritardo'} ${s.n === 1 ? 'su 1 corsa (2 dic)' : `tipico su ${s.n} corse`}`
+                        ? `${early(s.median) ? 'anticipo' : 'ritardo'} ${s.n === 1
+                          ? isRegional && regionalStats ? 'su 1 corsa confermata' : 'su 1 corsa (2 dic)'
+                          : `tipico su ${s.n} corse`}`
                         : 'margine sul bus 08:30'}
                     </span>
                   </div>
@@ -290,9 +302,9 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
                         <>
                           {doc?.meanAll !== undefined && (
                             <div className={phone ? 'ms-rel-dl-row' : 'flex justify-between gap-3'}>
-                              <dt className="text-[#97a5b9]">Ritardo medio (tutte / in ritardo)</dt>
+                              <dt className="text-[#97a5b9]">Ritardo medio (tutte / solo in ritardo)</dt>
                               <dd className={phone ? 'ms-rel-dd' : 'text-white font-medium tabular-nums'}>
-                                {doc.meanAll} min / {doc.meanDelayed ?? doc.meanAll} min
+                                {meanFormat.format(doc.meanAll)} min / {doc.meanDelayed === undefined ? '—' : `${meanFormat.format(doc.meanDelayed)} min`}
                               </dd>
                             </div>
                           )}
@@ -326,6 +338,13 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
                         </p>
                       )}
                     </dl>
+                    {isRegional && (
+                      <p className="text-[12.5px] text-[#97a5b9] pt-1 leading-snug">
+                        {regionalStats
+                          ? `ViaggiaTreno · ${regionalStats.n} ${regionalStats.n === 1 ? 'arrivo confermato' : 'arrivi confermati'} · ${regionalStats.cancelled ?? 0} ${regionalStats.cancelled === 1 ? 'soppressione' : 'soppressioni'}`
+                          : 'Dato iniziale del 2 dicembre · nessuna rilevazione automatica disponibile'}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

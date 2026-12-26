@@ -45,6 +45,9 @@ export interface TrainOp {
   /** Ritardo all'arrivo a Milano Centrale in minuti (negativo = in anticipo), null se soppresso */
   arr: number | null;
   st: 'ok' | 'cancelled';
+  /** Orari di arrivo a Milano Centrale, quando disponibili dalla fonte. */
+  scheduledArrival?: number;
+  actualArrival?: number;
 }
 
 export interface TrainProbBucket {
@@ -74,6 +77,58 @@ export interface TrainStatsDoc {
   ops?: TrainOp[];
   cancelled?: number;
   total?: number;
+}
+
+export function calculateTrainStats(ops: readonly TrainOp[]) {
+  const delays = ops.flatMap((op) =>
+    op.st === 'ok' && typeof op.arr === 'number' && Number.isFinite(op.arr) ? [op.arr] : []
+  ).sort((a, b) => a - b);
+  const n = delays.length;
+  const late = delays.filter((delay) => delay > 0);
+  const cancelled = ops.filter((op) => op.st === 'cancelled').length;
+  const mean = (values: number[]) =>
+    Math.round(10 * values.reduce((sum, value) => sum + value, 0) / values.length) / 10;
+
+  const percentiles = PERCENTILE_LEVELS.map((level) => {
+    if (!n) return 0;
+    const position = (level / 100) * (n - 1);
+    const lower = Math.floor(position);
+    const upper = Math.ceil(position);
+    return Math.round(delays[lower] + (delays[upper] - delays[lower]) * (position - lower));
+  });
+  const within5 = delays.filter((delay) => delay <= 5).length;
+  const within15 = delays.filter((delay) => delay <= 15).length;
+  const buckets: TrainProbBucket[] = n ? [
+    { label: 'In orario o in anticipo', pct: 0, tone: 'ok' },
+    { label: '1–5 min', pct: 0, tone: 'info' },
+    { label: '6–15 min', pct: 0, tone: 'warn' },
+    { label: 'Oltre 15 min', pct: 0, tone: 'bad' }
+  ] : [];
+  // Arrotonda le soglie cumulative così che le fasce sommino sempre a 100%.
+  const boundaries = [0, n - late.length, within5, within15, n];
+  buckets.forEach((bucket, index) => {
+    bucket.pct = Math.round(100 * boundaries[index + 1] / n) - Math.round(100 * boundaries[index] / n);
+  });
+
+  return {
+    n,
+    percentiles,
+    onTime5: n ? within5 / n : 0,
+    over15: n ? (n - within15) / n : 0,
+    ...(n ? { meanAll: mean(delays) } : {}),
+    ...(late.length ? { meanDelayed: mean(late) } : {}),
+    buckets,
+    cancelled,
+    total: n + cancelled
+  };
+}
+
+/** I vecchi campioni senza arrivo reale potevano contenere il ritardo stimato in corsa. */
+export function confirmedRegionalRuns(ops: readonly TrainOp[]): TrainOp[] {
+  return ops.filter((op) => op.st === 'cancelled'
+    || (op.st === 'ok' && typeof op.actualArrival === 'number'
+      && Number.isFinite(op.actualArrival) && op.actualArrival > 0
+      && typeof op.arr === 'number' && Number.isFinite(op.arr)));
 }
 
 export type TrainReliabilityLevel = 'few-data' | 'stable' | 'variable' | 'unstable';

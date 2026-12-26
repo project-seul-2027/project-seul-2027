@@ -12,6 +12,10 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: train-stats
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
