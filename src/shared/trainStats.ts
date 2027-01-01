@@ -48,6 +48,9 @@ export interface TrainOp {
   /** Orari di arrivo a Milano Centrale, quando disponibili dalla fonte. */
   scheduledArrival?: number;
   actualArrival?: number;
+  source?: 'viaggiatreno' | 'trainstats';
+  sourceUrl?: string;
+  serviceDate?: string;
 }
 
 export interface TrainProbBucket {
@@ -126,9 +129,29 @@ export function calculateTrainStats(ops: readonly TrainOp[]) {
 /** I vecchi campioni senza arrivo reale potevano contenere il ritardo stimato in corsa. */
 export function confirmedRegionalRuns(ops: readonly TrainOp[]): TrainOp[] {
   return ops.filter((op) => op.st === 'cancelled'
-    || (op.st === 'ok' && typeof op.actualArrival === 'number'
-      && Number.isFinite(op.actualArrival) && op.actualArrival > 0
-      && typeof op.arr === 'number' && Number.isFinite(op.arr)));
+    || (op.st === 'ok' && typeof op.arr === 'number' && Number.isFinite(op.arr)
+      && ((typeof op.actualArrival === 'number' && Number.isFinite(op.actualArrival) && op.actualArrival > 0)
+        || (op.source === 'trainstats' && /^\d{4}-\d{2}-\d{2}$/.test(op.serviceDate ?? '')))));
+}
+
+const serviceDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+
+/** Un viaggio al giorno per questo servizio, con priorità alle rilevazioni dirette. */
+export function mergeRegionalRuns(previous: readonly TrainOp[], incoming: readonly TrainOp[], now = Date.now()) {
+  const cutoffDay = serviceDay.format(now - 365 * 86_400_000);
+  const today = serviceDay.format(now);
+  const byDay = new Map<string, TrainOp>();
+  for (const op of confirmedRegionalRuns([...previous, ...incoming])) {
+    if (!Number.isFinite(op.t)) continue;
+    const day = serviceDay.format(op.t);
+    if ((op.serviceDate && op.serviceDate !== day) || day < cutoffDay || day > today) continue;
+    const existing = byDay.get(day);
+    if (existing && existing.source !== 'trainstats' && op.source === 'trainstats') continue;
+    byDay.set(day, op);
+  }
+  return [...byDay.values()].sort((a, b) => a.t - b.t);
 }
 
 export type TrainReliabilityLevel = 'few-data' | 'stable' | 'variable' | 'unstable';

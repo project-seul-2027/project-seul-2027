@@ -1,0 +1,146 @@
+.seasonal-surprise {
+  margin: 12px 0 18px;
+}
+
+.seasonal-surprise__button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 88px;
+  padding: 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #152231;
+  color: #f7f9fc;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms ease-out;
+}
+
+.seasonal-surprise__button:focus-visible {
+  outline: 2px solid #52d9e6;
+  outline-offset: 3px;
+}
+
+.seasonal-surprise__button:active {
+  background: #203449;
+}
+
+.seasonal-surprise__emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 44px;
+  color: #52d9e6;
+}
+
+.seasonal-surprise__flame {
+  position: absolute;
+  top: -1px;
+  left: 18px;
+  color: #fbbf24;
+  transform-origin: center bottom;
+  transition: opacity 240ms ease-out, transform 240ms ease-out;
+}
+
+.seasonal-surprise__flame[data-lit='false'] {
+  opacity: 0;
+  transform: scale(0.35) translateY(-4px);
+}
+
+.seasonal-surprise__button[data-motion='false'] .seasonal-surprise__flame {
+  transform: none;
+  transition: opacity 120ms ease-out;
+}
+
+.seasonal-surprise__copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.seasonal-surprise__title {
+  font-family: var(--font-display, 'Outfit', sans-serif);
+  font-size: clamp(18px, 4.8vw, 22px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.seasonal-surprise__message {
+  color: #bfd0e1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.seasonal-surprise__action {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: #52d9e6;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.seasonal-surprise__burst {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.seasonal-surprise__burst i {
+  position: absolute;
+  top: 50%;
+  right: 40px;
+  width: 4px;
+  height: 7px;
+  border-radius: 1px;
+  background: #52d9e6;
+  opacity: 0;
+  animation: seasonal-confetti 2000ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay) both;
+}
+
+.seasonal-surprise__burst i:nth-child(3n) { background: #c4b5fd; }
+.seasonal-surprise__burst i:nth-child(3n + 1) { background: #dbe5ef; }
+
+@keyframes seasonal-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0); }
+  12% { opacity: 0.75; }
+  65% { opacity: 0.5; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)); }
+}
+
+@media (hover: hover) {
+  .seasonal-surprise__button:hover { background: #1b2c3e; }
+}
+
+@media (min-width: 1024px) {
+  .seasonal-surprise { margin: 0 40px 24px; }
+  .seasonal-surprise__button { min-height: 88px; padding: 16px 22px; gap: 18px; }
+  .seasonal-surprise__message { font-size: 14px; }
+  .seasonal-surprise__action { display: flex; gap: 8px; font-size: 13px; }
+}
+
+@media (max-width: 359px) {
+  .seasonal-surprise__button { gap: 8px; padding: 14px 12px; }
+  .seasonal-surprise__emblem { flex-basis: 30px; }
+  .seasonal-surprise__action > span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-surprise__button { transition: none; }
+  .seasonal-surprise__flame { transition: opacity 120ms ease-out; }
+  .seasonal-surprise__burst { display: none; }
+}

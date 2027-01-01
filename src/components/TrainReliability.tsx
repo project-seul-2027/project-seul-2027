@@ -328,7 +328,7 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
                           </div>
                           {doc?.sourceLabel && (
                             <p className="text-[12.5px] text-[#97a5b9] pt-1 leading-snug">
-                              Fonte: {doc.sourceLabel} · 2 dic: +10 min (FR 9700).
+                              Fonte: {doc.sourceLabel}{train.id === 'FR9700' ? ' · 2 dic: +10 min (FR 9700).' : ''}
                             </p>
                           )}
                         </>
@@ -341,7 +341,7 @@ export const TrainReliability: React.FC<Props> = ({ phone, hideHeading = false }
                     {isRegional && (
                       <p className="text-[12.5px] text-[#97a5b9] pt-1 leading-snug">
                         {regionalStats
-                          ? `ViaggiaTreno · ${regionalStats.n} ${regionalStats.n === 1 ? 'arrivo confermato' : 'arrivi confermati'} · ${regionalStats.cancelled ?? 0} ${regionalStats.cancelled === 1 ? 'soppressione' : 'soppressioni'}`
+                          ? `${regionalStats.sourceLabel ?? 'ViaggiaTreno'} · ${regionalStats.n} ${regionalStats.n === 1 ? 'arrivo confermato' : 'arrivi confermati'} · ${regionalStats.cancelled ?? 0} ${regionalStats.cancelled === 1 ? 'soppressione' : 'soppressioni'}`
                           : 'Dato iniziale del 2 dicembre · nessuna rilevazione automatica disponibile'}
                       </p>
                     )}

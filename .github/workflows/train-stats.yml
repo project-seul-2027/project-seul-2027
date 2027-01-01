@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: Prepara
         run: npm install --no-save --no-package-lock --legacy-peer-deps firebase-admin@13
+      - name: Verifica importazione storico e deduplicazione
+        run: node --experimental-strip-types --test tests/trainHistory.test.mjs
       - name: Aggiorna trainStats
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -4,7 +4,9 @@
  */
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { TRACKED_TRAINS, calculateTrainStats, confirmedRegionalRuns, type TrainOp, type TrainStatsDoc } from '../src/shared/trainStats.ts';
+import { TRACKED_TRAINS, calculateTrainStats, mergeRegionalRuns, type TrainOp, type TrainStatsDoc } from '../src/shared/trainStats.ts';
+
+import { fetchTrainStatsHistory } from './train-history.ts';
 
 const VT_BASE = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno';
 const KEEP_DAYS = 365;
@@ -52,7 +54,7 @@ async function fetchViaggiaTrenoDelay(trainNumber: string, day: string): Promise
 
     const centrale = data.fermate?.find((stop) => stop.stazione?.trim().toUpperCase() === 'MILANO CENTRALE');
     if (!centrale && data.destinazione?.trim().toUpperCase() !== 'MILANO CENTRALE') continue;
-    if (data.provvedimento === 1) return { t, arr: null, st: 'cancelled' };
+    if (data.provvedimento === 1) return { t, arr: null, st: 'cancelled', source: 'viaggiatreno', serviceDate: day };
     if (!centrale?.arrivoReale || romeDate.format(centrale.arrivoReale) !== day) continue;
 
     const scheduledArrival = centrale.arrivo_teorico;
@@ -61,7 +63,7 @@ async function fetchViaggiaTrenoDelay(trainNumber: string, day: string): Promise
       ? Math.round((actualArrival - scheduledArrival) / 60_000)
       : centrale.ritardoArrivo;
     if (typeof arr !== 'number' || !Number.isFinite(arr)) continue;
-    return { t, arr, st: 'ok', actualArrival, ...(scheduledArrival ? { scheduledArrival } : {}) };
+    return { t, arr, st: 'ok', source: 'viaggiatreno', serviceDate: day, actualArrival, ...(scheduledArrival ? { scheduledArrival } : {}) };
   }
 
   return null;
@@ -74,30 +76,52 @@ async function main() {
   const cutoff = Date.now() - KEEP_DAYS * 86_400_000;
 
   for (const train of TRACKED_TRAINS) {
+    const incoming: TrainOp[] = [];
+    if (train.id === 'RE25201') {
+      try {
+        const history = await fetchTrainStatsHistory();
+        incoming.push(...history);
+        console.log(`[${train.code}] TrainStats: ${history.length} arrivi nello storico`);
+      } catch (error) {
+        console.error(`[${train.code}] importazione TrainStats non riuscita`, error);
+        process.exitCode = 1;
+      }
+    }
     let op: TrainOp | null;
     try {
       op = await fetchViaggiaTrenoDelay(train.trainNumber, day);
     } catch (error) {
       console.error(`[${train.code}] ${day}: errore ViaggiaTreno`, error);
       process.exitCode = 1;
-      continue;
+      op = null;
     }
     console.log(`[${train.code}] ${day} rilevato:`, op ?? 'nessun arrivo confermato o soppressione disponibile');
-    if (dryRun || !db || !op) continue;
+    if (op) incoming.push(op);
+    if (dryRun) {
+      console.log(`[${train.code}] simulazione, nessuna scrittura:`, calculateTrainStats(
+        train.id === 'RE25201' ? mergeRegionalRuns([], incoming) : incoming
+      ));
+      continue;
+    }
+    if (!db || !incoming.length) continue;
 
     const ref = db.collection('trainStats').doc(train.id);
     const saved = await db.runTransaction(async (transaction) => {
       const snap = await transaction.get(ref);
       const previous = (snap.data() as TrainStatsDoc | undefined)?.ops ?? [];
-      const verified = train.id === 'RE25201' ? confirmedRegionalRuns(previous) : previous;
-      const merged = [...verified.filter((run) => run.t >= cutoff && romeDate.format(run.t) !== day), op]
-        .sort((a, b) => a.t - b.t);
+      const merged = train.id === 'RE25201'
+        ? mergeRegionalRuns(previous, incoming)
+        : [...previous.filter((run) => run.t >= cutoff && romeDate.format(run.t) !== day), ...incoming]
+          .sort((a, b) => a.t - b.t);
       const stats = calculateTrainStats(merged);
       const doc: TrainStatsDoc = {
         trainId: train.id,
         trainCode: train.code,
         fetchedAt: Date.now(),
         ops: merged,
+        ...(train.id === 'RE25201' ? {
+          sourceLabel: [...new Set(merged.map((run) => run.source === 'trainstats' ? 'TrainStats' : 'ViaggiaTreno'))].join(' + ')
+        } : {}),
         ...stats
       };
       transaction.set(ref, doc);

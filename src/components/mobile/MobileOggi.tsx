@@ -47,6 +47,7 @@ interface Props {
   onTryTrip: () => void;
   onPreview: () => void;
   simBanner?: React.ReactNode;
+  celebration?: React.ReactNode;
   previewPanel?: React.ReactNode;
   showTripPreview: boolean;
   dayNote?: string;
@@ -177,6 +178,7 @@ export const MobileOggi: React.FC<Props> = (p) => {
         </Hero>
 
         <div style={{ padding: '0 20px' }}>
+          {p.celebration}
           {p.previewPanel && <div style={{ paddingTop: 12 }}>{p.previewPanel}</div>}
           {poi.length > 0 && (
             <section style={{ paddingTop: 6 }}>
@@ -278,6 +280,7 @@ export const MobileOggi: React.FC<Props> = (p) => {
       </Hero>
 
       <div style={{ padding: '0 20px' }}>
+      {p.celebration}
       {p.previewPanel && <div style={{ paddingTop: 12 }}>{p.previewPanel}</div>}
       {rows.length > 0 && (
         <section style={{ paddingTop: 6 }}>

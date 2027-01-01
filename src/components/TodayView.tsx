@@ -20,6 +20,7 @@ import { PhoneCountdown } from './mobile/PhoneCountdown';
 import { MobileOggi } from './mobile/MobileOggi';
 import { DailyRecap } from './DailyRecap';
 import { CapsuleNudge } from './CapsuleNudge';
+import { SeasonalSurprise } from './SeasonalSurprise';
 import {
   TIMED_DAYS, locateNow, resolveAutoStopStatus, formatCountdown, formatInZone, msFromDayAndClock, zoneLabel, zoneOfDay
 } from '../utils/tripClock';
@@ -670,6 +671,7 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
       <div className="space-y-4 -mt-1" data-testid="today-view">
 
         <MobileOggi
+          celebration={<SeasonalSurprise animationsEnabled={heroEnabled} />}
           simBanner={sim !== null ? (
             <div className="flex items-center justify-between gap-3" data-testid="sim-banner">
               <span className="ms-sm" style={{ color: '#dbe5ef' }}>Anteprima del viaggio</span>
@@ -969,6 +971,7 @@ export const TodayView: React.FC<TodayViewProps> = ({ onRoute, onGoTo, heroEnabl
         greeting={`Ciao ${firstName}`}
         shortcuts={dQuick}
       />
+      <SeasonalSurprise animationsEnabled={heroEnabled} />
       <div className="px-10 pb-12" style={{ borderTop: RULE }}>
         {/* Barra di stato: saluto + modalità anteprima, nella stessa grammatica dell'intestazione */}
         <div className="flex flex-wrap items-center justify-end gap-3 py-5">
